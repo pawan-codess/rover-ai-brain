@@ -71,6 +71,10 @@ def run_microphone(pipeline):
     try:
         stream.start()
         while True:
+            if pipeline.state == State.IDLE and not pipeline.events.empty():
+                stream.abort()
+                pipeline.process_event()
+                stream.start()
             if pipeline.state == State.IDLE and pipeline.brain.companion.due():
                 stream.abort()
                 try:

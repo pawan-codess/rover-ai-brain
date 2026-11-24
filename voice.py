@@ -1,5 +1,7 @@
 """Bounded half-duplex voice orchestration, with injectable audio backends."""
 import struct
+import queue
+from interfaces import Event, GestureDetected, TouchDetected
 from enum import Enum
 from typing import Protocol
 
@@ -28,23 +30,58 @@ def energy_vad(frame: bytes, threshold: int = 500) -> bool:
 
 
 class VoicePipeline:
-    def __init__(self, brain, stt, tts, wake, vad=energy_vad, silence_frames=10, max_frames=150):
+    def __init__(self, brain, stt, tts, wake, vad=energy_vad, silence_frames=10, max_frames=150, *, on_state=None, activation_gesture="wave"):
         if not 0 < silence_frames <= max_frames:
             raise ValueError('Invalid frame limits')
         self.brain, self.stt, self.tts = brain, stt, tts
         self.wake, self.vad = wake, vad
         self.silence_frames, self.max_frames = silence_frames, max_frames
+        self.on_state = on_state
+        self.activation_gesture = activation_gesture
+        self.events = queue.Queue(maxsize=64)
         self.state = State.IDLE
         self.frames = []
         self.quiet = 0
         self.heard = False
+
+    def set_state(self, state):
+        if self.state != state:
+            self.state = state
+            if self.on_state is not None:
+                self.on_state(state)
+
+    def post_event(self, event: Event) -> bool:
+        try:
+            self.events.put_nowait(event)
+        except queue.Full:
+            return False
+        return True
+
+    def process_event(self):
+        """Consume on the owner thread with capture paused."""
+        try:
+            event = self.events.get_nowait()
+        except queue.Empty:
+            return
+        greeting = self.brain.handle_event(event)
+        if greeting and self.state == State.IDLE:
+            try:
+                self.set_state(State.SPEAKING)
+                self.tts.speak(greeting)
+            finally:
+                self.set_state(State.IDLE)
+        if self.state == State.IDLE and (
+            isinstance(event, TouchDetected)
+            or isinstance(event, GestureDetected) and event.name == self.activation_gesture
+        ):
+            self.set_state(State.LISTENING)
 
     def feed(self, frame: bytes):
         if len(frame) != 2560:
             raise ValueError('Expected 80 ms of 16 kHz mono PCM16')
         if self.state == State.IDLE:
             if self.wake(frame):
-                self.state = State.LISTENING
+                self.set_state(State.LISTENING)
             return None
         if self.state != State.LISTENING:
             return None
@@ -59,17 +96,17 @@ class VoicePipeline:
         try:
             if not self.heard:
                 return None
-            self.state = State.TRANSCRIBING
+            self.set_state(State.TRANSCRIBING)
             text = self.stt.transcribe(b''.join(self.frames)).strip()
             if not text:
                 return None
-            self.state = State.THINKING
+            self.set_state(State.THINKING)
             answer = self.brain.respond(text)
-            self.state = State.SPEAKING
+            self.set_state(State.SPEAKING)
             self.tts.speak(answer)
             return answer
         finally:
-            self.state = State.IDLE
+            self.set_state(State.IDLE)
             self.frames.clear()
             self.quiet = 0
             self.heard = False

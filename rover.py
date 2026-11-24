@@ -1,6 +1,7 @@
 """Hardware-independent ROVER assistant prototype."""
 import argparse
 from config import Config
+from interfaces import Event, UserRecognized
 import os
 import re
 import sqlite3
@@ -105,6 +106,7 @@ class Brain:
         self.companion = Companion(memory, controller, clock, config)
         self.config = self.companion.config
         self.clock = clock
+        self.greeted_at = {}
         self.set_user('default')
 
     def set_user(self, user_id):
@@ -113,6 +115,25 @@ class Brain:
         if getattr(self, 'user_id', object()) != user_id:
             self.user_id = user_id
             self.history = self.memory.conversation(user_id, min(self.config.history_turns, self.config.history_retention)) if user_id and self.config.history_retention else []
+
+    def handle_event(self, event: Event) -> str | None:
+        if isinstance(event, UserRecognized):
+            if event.user_id == 'default':
+                self.set_user(None)
+                return None
+            self.set_user(event.user_id)
+            if event.user_id is None:
+                return None
+            now = self.clock()
+            last = self.greeted_at.get(event.user_id)
+            if last is not None and now - last < 60:
+                return None
+            self.greeted_at[event.user_id] = now
+            if len(self.greeted_at) > 128:
+                del self.greeted_at[next(iter(self.greeted_at))]
+            name = self.memory.recall('name', event.user_id)
+            return f'Hello, {name}!' if name else 'Hello! Good to see you.'
+        return None
 
     def respond(self, text):
         text = text.strip()
@@ -124,7 +145,8 @@ class Brain:
             self.history.clear()
             return 'Conversation history cleared.'
         answer = self._answer(text)
-        self._record_turn(text, answer)
+        if answer != 'Please choose a short fact without credentials or secrets.':
+            self._record_turn(text, answer)
         return answer
 
     def _record_turn(self, text, answer):

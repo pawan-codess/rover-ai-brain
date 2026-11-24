@@ -3,11 +3,12 @@ import math
 import re
 import time
 from config import Config
+from interfaces import ACTIONS, Controller
 from timeparse import parse_reminder
 
 
 class Companion:
-    def __init__(self, memory, controller=None, clock=time.time, config=None):
+    def __init__(self, memory, controller: Controller | None = None, clock=time.time, config=None):
         self.memory = memory
         self.controller = controller
         self.clock = clock
@@ -47,8 +48,8 @@ class Companion:
         if match:
             self.memory.remember('_personality', match[1])
             return 'Personality updated.'
-        commands = {'look left': 'look_left', 'look right': 'look_right', 'stop moving': 'stop', 'display happy expression': 'happy'}
-        if lower in commands:
+        commands = {'look left': 'look_left', 'look right': 'look_right', 'look center': 'look_center', 'stop moving': 'stop', 'display happy expression': 'happy'}
+        if commands.get(lower) in ACTIONS:
             if self.controller is None:
                 return 'Hardware is not connected; no movement was requested.'
             try:
