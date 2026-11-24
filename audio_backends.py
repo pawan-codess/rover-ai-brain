@@ -11,7 +11,7 @@ class VoskSTT:
         if not Path(model_path).is_dir():
             raise ValueError(f'Vosk model directory is missing: {model_path}')
         from vosk import Model, KaldiRecognizer
-        self.model = Model(model_path)
+        self.model = Model(str(model_path))
         self.recognizer = KaldiRecognizer
 
     def transcribe(self, pcm):
@@ -84,6 +84,16 @@ class OpenWake:
 
 def run_microphone(pipeline):
     import sounddevice as sd
+
+    try:
+        sd.check_input_settings(samplerate=16000, channels=1, dtype='int16')
+        sd.query_devices(kind='output')
+        _capture(pipeline, sd)
+    except sd.PortAudioError as exc:
+        raise RuntimeError(f'Audio device unavailable or disconnected: {exc}') from exc
+
+
+def _capture(pipeline, sd):
     from voice import State
     from runtime import deliver_due
     # Pause capture before transcription and playback; reopen to discard stale audio.
@@ -103,16 +113,15 @@ def run_microphone(pipeline):
             if pipeline.state == State.IDLE and not pipeline.events.empty():
                 stream.abort()
                 pipeline.process_event()
+                time.sleep(0.15)
                 stream.start()
             if pipeline.state == State.IDLE and pipeline.brain.companion.due():
                 stream.abort()
-                try:
-                    deliver_due(pipeline.brain.companion, lambda label: pipeline.tts.speak('Reminder: ' + label))
-                finally:
-                    if hasattr(pipeline.wake, 'reset'):
-                        pipeline.wake.reset()
-                    time.sleep(0.15)
-                    stream.start()
+                deliver_due(pipeline.brain.companion, lambda label: pipeline.speak_idle('Reminder: ' + label))
+                if hasattr(pipeline.wake, 'reset'):
+                    pipeline.wake.reset()
+                time.sleep(0.15)
+                stream.start()
             frame, overflow = stream.read(1280)
             if overflow:
                 overflows += 1
@@ -123,12 +132,10 @@ def run_microphone(pipeline):
                 stream.start()
                 continue
             overflows = 0
-            try:
-                pipeline.feed(bytes(frame))
-            finally:
-                if not stream.active:
-                    time.sleep(0.15)
-                    stream.start()
+            pipeline.feed(bytes(frame))
+            if not stream.active:
+                time.sleep(0.15)
+                stream.start()
 
     finally:
         pipeline.stt = original

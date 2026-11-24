@@ -102,16 +102,19 @@ class VoicePipeline:
             return
         greeting = self.brain.handle_event(event)
         if greeting and self.state == State.IDLE:
-            try:
-                self.set_state(State.SPEAKING)
-                self.tts.speak(greeting)
-            finally:
-                self.set_state(State.IDLE)
+            self.speak_idle(greeting)
         if self.state == State.IDLE and (
             isinstance(event, TouchDetected)
             or isinstance(event, GestureDetected) and event.name == self.activation_gesture
         ):
             self.set_state(State.LISTENING)
+
+    def speak_idle(self, text):
+        try:
+            self.set_state(State.SPEAKING)
+            self.tts.speak(text)
+        finally:
+            self.set_state(State.IDLE)
 
     def reset_capture(self, *, keep_ambient=False):
         self.frames.clear()
