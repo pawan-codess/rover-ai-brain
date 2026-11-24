@@ -11,6 +11,7 @@ import json
 import time
 from companion import Companion
 from runtime import LocalLLM, text_loop
+from timeparse import Reminder, parse_time
 from audit_tools import normalize_command, validate_reply
 from memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
 
@@ -119,6 +120,7 @@ class Brain:
             raise ValueError('Invalid user identifier.')
         if getattr(self, 'user_id', object()) != user_id:
             self.user_id = user_id
+            self.reminder_context = None
             self.history = self.memory.conversation(user_id, min(self.config.history_turns, self.config.history_retention)) if user_id and self.config.history_retention else []
 
     def handle_event(self, event: Event) -> str | None:
@@ -148,6 +150,7 @@ class Brain:
             if self.user_id is not None:
                 self.memory.clear_conversation(self.user_id)
             self.history.clear()
+            self.reminder_context = None
             return 'Conversation history cleared.'
         answer = self._answer(text)
         if answer != 'Please choose a short fact without credentials or secrets.':
@@ -165,6 +168,40 @@ class Brain:
     def _describe_facts(facts):
         return 'I remember: ' + ', '.join(f'{key}: {value}' for key, value in facts) if facts else 'I have no saved facts to share.'
 
+    def _reminder_followup(self, text):
+        now = self.clock()
+        pending, self.reminder_context = self.reminder_context, None
+        if pending and now - pending[2] > 90:
+            pending = None
+        incomplete = re.fullmatch(r'remind me to (.{1,200})', text, re.I)
+        if incomplete:
+            from timeparse import parse_reminder
+            try:
+                complete = parse_reminder(text, self.config.local_time(now))
+            except ValueError:
+                complete = None
+            if complete is None and not re.search(r'\b(?:in|at) [0-9+-]|\btomorrow at ', incomplete[1], re.I):
+                self.reminder_context = (incomplete[1], None, now)
+                return 'When should I remind you?'
+        if pending and pending[1] is None:
+            timing = re.sub(r'^make it ', '', text, flags=re.I)
+            if re.match(r'\d|an? |half ', timing, re.I):
+                timing = 'in ' + timing
+            if timing.lower().startswith(('in ', 'at ', 'tomorrow ', 'every day ')):
+                try:
+                    due, daily = parse_time(timing, self.config.local_time(now))
+                except ValueError as exc:
+                    self.reminder_context = pending
+                    return str(exc)
+                answer = self.companion.save_reminder(Reminder(pending[0], due, daily))
+                self.reminder_context = (pending[0], answer, now)
+                return answer
+        if text.lower() == 'what about tomorrow':
+            if pending and pending[1]:
+                return 'Should I add a new reminder for tomorrow or replace the existing one? Give the task and time to add one.'
+            return 'What would you like me to remind you about tomorrow, and at what time?'
+        return None
+
     def _answer(self, text):
         if len(text) > 2000:
             return 'Please shorten your request.'
@@ -172,6 +209,9 @@ class Brain:
         lower = normalized.lower()
         if not text:
             return 'I did not catch that.'
+        followup = self._reminder_followup(normalized)
+        if followup is not None:
+            return followup
         if lower == 'what do you know about me':
             return self._describe_facts(self.memory.facts(self.user_id))
         intent = memory_intent(text)
@@ -198,6 +238,8 @@ class Brain:
             return self.memory.recall(key, self.user_id) or 'I have no saved value for that.'
         command = self.companion.command(normalized)
         if command is not None:
+            if re.fullmatch(r'Reminder \d+ saved\.', command):
+                self.reminder_context = (normalized, command, self.clock())
             return command
         if lower in ('time', 'what time is it', 'what time is it?'):
             return self.companion.config.local_time(self.companion.clock()).strftime('It is %H:%M.')
