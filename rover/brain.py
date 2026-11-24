@@ -17,6 +17,7 @@ from rover.runtime import TEXT_HELP
 from rover.smalltalk import SmallTalk
 from rover.text_normalize import normalize_command, validate_reply
 from rover.timeparse import (
+    CLOCK_TIME,
     DURATION,
     AmbiguousTime,
     Reminder,
@@ -138,22 +139,27 @@ class Brain:
             return str(exc)
         except ValueError:
             complete = None
-        incomplete = re.fullmatch(r'remind me to (.{1,200})', text, re.I)
+        incomplete = re.fullmatch(r'remind me (to|that) (.{1,200})', text, re.I)
         if (
             incomplete
             and complete is None
             and not re.search(
-                rf'\bin {DURATION}\b|\b(?:in|at) [0-9+-]|\btomorrow at ', incomplete[1], re.I
+                rf'\bin {DURATION}\b|\b(?:in|at) [0-9+-]|\btomorrow at ', incomplete[2], re.I
             )
         ):
-            self.reminder_context = (incomplete[1], None, now)
+            label = ('that ' if incomplete[1].lower() == 'that' else '') + incomplete[2]
+            self.reminder_context = (label, None, now)
             return 'When should I remind you?'
         if pending and pending[1] is None:
             timing = re.sub(r'^make it ', '', text, flags=re.I)
             if re.fullmatch(DURATION, timing, re.I):
                 timing = 'in ' + timing
+            elif re.fullmatch(CLOCK_TIME, timing, re.I):
+                timing = 'at ' + timing
             if timing.lower().startswith(('in ', 'at ', 'tomorrow ', 'every day ')):
                 return self._save_followup(pending[0], timing, now)
+        if re.fullmatch(r'\d{1,2}:\d{2}(?: ?[ap]m)?', text, re.I):
+            return 'What would you like me to remind you about? Include AM or PM if needed.'
         if text.lower() == 'what about tomorrow':
             if pending and pending[1]:
                 return (
@@ -167,10 +173,12 @@ class Brain:
         ambiguity, self.ambiguous_time = self.ambiguous_time, None
         if ambiguity and now - ambiguity[2] <= 90:
             timing, label, _ = ambiguity
-            match = re.fullmatch(r'(?:([0-9]{1,2}) ?)?([ap]m)', text, re.I)
+            match = re.fullmatch(r'(?:(\d{1,2})(:\d{2})? ?)?([ap]m)', text, re.I)
             if match:
                 prefix, _, hour = timing.rpartition('at ')
-                timing = f'{prefix}at {match[1] or hour} {match[2]}'
+                old_hour, colon, minutes = hour.partition(':')
+                clock = (match[1] or old_hour) + (match[2] or colon + minutes)
+                timing = f'{prefix}at {clock} {match[3]}'
                 return self._save_followup(label, timing, now)
         return None
 
@@ -212,7 +220,7 @@ class Brain:
         return self._model_answer(text, speak)
 
     def _memory_answer(self, text: str, lower: str) -> str | None:
-        if lower == 'what do you know about me':
+        if lower in ('what do you know about me', 'what do you remember about me'):
             return self._describe_facts(self.memory.facts(self.user_id))
         intent = memory_intent(text)
         match = re.fullmatch(r'remember ([\w -]{1,40}) = (.{1,200})', text, re.I)

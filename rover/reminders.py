@@ -55,7 +55,12 @@ class Companion:
             schedule = f'at {spoken_time(when)} tomorrow'
         else:
             schedule = f'at {spoken_time(when)} on {when:%B} {when.day}'
-        action = 'wake you up' if reminder.label == 'wake up' else f'remind you to {reminder.label}'
+        if reminder.label == 'wake up':
+            action = 'wake you up'
+        elif reminder.label.startswith('that '):
+            action = f'remind you {reminder.label}'
+        else:
+            action = f'remind you to {reminder.label}'
         return f'Okay, I’ll {action} {schedule}.'
 
     def command(self, text):
