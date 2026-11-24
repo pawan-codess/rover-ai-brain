@@ -113,3 +113,34 @@ def test_one_turn_spoken_hour_requires_meridiem(brain):
     assert brain.respond('Remind me to go to the gym at five.') == 'AM or PM?'
     assert brain.respond('List reminders') == 'No reminders.'
     assert 'go to the gym at 5:00 pm' in brain.respond('Remind me to go to the gym at five pm.')
+
+
+def test_voice_name_requires_confirmation_and_discards_unconfirmed_transcript(brain):
+    brain.respond('My name is Existing Name')
+    assert 'Bowen' in brain.respond_voice('My name is Bowen', lambda _: None)
+    assert brain.memory.recall('name') == 'Existing Name'
+    assert 'Bowen' not in str(brain.history)
+    assert 'spell' in brain.respond_voice('No', lambda _: None)
+    answer = brain.respond_voice('Spell P A W A N space D A H A L.', lambda _: None)
+    assert 'Pawan Dahal' in answer
+    assert brain.memory.recall('name') == 'Existing Name'
+    assert 'remember' in brain.respond_voice('Yes.', lambda _: None)
+    assert brain.memory.recall('name') == 'Pawan Dahal'
+
+
+def test_voice_fact_cancel_and_text_edit(brain):
+    brain.respond_voice('My name is Bowen', lambda _: None)
+    assert 'unchanged' in brain.respond_voice('Cancel', lambda _: None)
+    assert brain.memory.recall('name') is None
+    brain.respond('Remember name = Pawan Dahal')
+    assert brain.respond('What is my name?') == 'Pawan Dahal'
+
+
+def test_simple_courtesy_does_not_call_cloud(brain):
+    class Cloud:
+        def reply(self, history):
+            raise AssertionError('Local courtesy made a cloud request')
+
+    brain.provider = Cloud()
+    for text in ('Thank you', 'What is your name?', 'Good morning', "I'm going to eat"):
+        assert brain.respond(text)

@@ -41,6 +41,14 @@ def fit(directory, extractor, model):
             labels.extend([kind == 'positive'] * len(chosen))
     classifier = LogisticRegression(class_weight='balanced', max_iter=500)
     classifier.fit(examples, labels)
+    # Emphasize confusing training negatives without inspecting the held-out splits.
+    examples = np.asarray(examples)
+    labels = np.asarray(labels, dtype=bool)
+    confidence = classifier.predict_proba(examples)[:, 1]
+    weights = np.ones(len(labels))
+    hard_cutoff = np.quantile(confidence[~labels], 0.8)
+    weights[(~labels) & (confidence >= hard_cutoff)] = 4
+    classifier.fit(examples, labels, sample_weight=weights)
     graph = helper.make_graph(
         [
             helper.make_node('Flatten', ['embedding'], ['features'], axis=1),
@@ -61,7 +69,7 @@ def fit(directory, extractor, model):
     save(network, model)
 
 
-def evaluate(directory, model, threshold):
+def wake_scores(directory, model, consecutive=1):
     import numpy as np
     from openwakeword.model import Model
 
@@ -73,15 +81,23 @@ def evaluate(directory, model, threshold):
             detector.reset()
             pcm = np.frombuffer(read_pcm(path, bounded=True), dtype='<i2')
             padded = np.pad(pcm, (WINDOW * FRAME, 4 * FRAME))
-            score = max(
+            frames = [
                 max(detector.predict(padded[i : i + FRAME]).values())
                 for i in range(0, len(padded) - FRAME + 1, FRAME)
+            ]
+            score = max(
+                min(frames[i : i + consecutive]) for i in range(len(frames) - consecutive + 1)
             )
             scores[kind].append(float(score))
         if not scores[kind]:
             raise ValueError(f'No evaluation WAV files in {directory / kind}')
+    return scores
+
+
+def report(scores, model, threshold, consecutive):
     return {
         'threshold': threshold,
+        'consecutive': consecutive,
         'negative_clips': len(scores['negative']),
         'positive_clips': len(scores['positive']),
         'false_activation_clips': sum(score >= threshold for score in scores['negative']),
@@ -90,21 +106,37 @@ def evaluate(directory, model, threshold):
     }
 
 
+def calibrate(directory, model, consecutive):
+    scores = wake_scores(directory, model, consecutive)
+    thresholds = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
+    return [report(scores, model, threshold, consecutive) for threshold in thresholds]
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('dataset', type=Path)
     parser.add_argument('model', type=Path)
     parser.add_argument('--threshold', type=float, default=0.5)
+    parser.add_argument('--consecutive', type=int, choices=range(1, 6), default=1)
+    parser.add_argument('--calibrate', action='store_true')
     parser.add_argument('--evaluate-only', action='store_true')
     args = parser.parse_args()
 
     if not 0 < args.threshold <= 1:
         parser.error('Threshold must be greater than zero and at most one.')
+    if args.calibrate:
+        print(
+            json.dumps(
+                calibrate(args.dataset / 'calibration', args.model, args.consecutive), indent=2
+            )
+        )
+        return
     if not args.evaluate_only:
         from openwakeword.utils import AudioFeatures
 
         fit(args.dataset / 'train', AudioFeatures(inference_framework='onnx'), args.model)
-    print(json.dumps(evaluate(args.dataset / 'eval', args.model, args.threshold), indent=2))
+    scores = wake_scores(args.dataset / 'eval', args.model, args.consecutive)
+    print(json.dumps(report(scores, args.model, args.threshold, args.consecutive), indent=2))
 
 
 if __name__ == '__main__':

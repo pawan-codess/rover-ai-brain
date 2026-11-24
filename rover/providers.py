@@ -40,6 +40,49 @@ def system_prompt(name, personality, when, facts, style=''):
     )
 
 
+def cloud_error_message(exc):
+    """Bound and redact provider diagnostics before displaying them."""
+    if not isinstance(exc, urllib.error.HTTPError):
+        if isinstance(exc, TimeoutError) or isinstance(getattr(exc, 'reason', None), TimeoutError):
+            return 'Connection or response timed out.'
+        reason = str(getattr(exc, 'reason', ''))
+        tunnel = re.search(r'Tunnel connection failed:\s*(\d{3})', reason, re.I)
+        if tunnel:
+            return f'HTTPS proxy refused the connection (HTTP {tunnel[1]}). Check proxy access.'
+        if isinstance(exc, urllib.error.URLError):
+            return 'Could not connect to the provider. Check the network or proxy settings.'
+        return type(exc).__name__
+    actions = {
+        401: 'Check the API key for the selected project.',
+        403: 'Check model access, project permissions, and any required terms.',
+        404: 'Check the configured model identifier and availability.',
+        429: 'Check the project quota and retry later.',
+        503: 'The provider is temporarily unavailable.',
+    }
+    detail = ''
+    try:
+        data = json.loads(exc.read(8192))
+        error = data.get('error', {})
+        detail = ' '.join(str(error.get(field) or '') for field in ('type', 'code', 'message'))
+    except (ValueError, OSError, TypeError, AttributeError, http.client.HTTPException):
+        pass
+    finally:
+        exc.close()
+    for variable in ('GROQ_API_KEY', 'GEMINI_API_KEY'):
+        secret = os.getenv(variable)
+        if secret:
+            detail = detail.replace(secret, '[redacted]')
+    detail = re.sub(r'(?i)(?:bearer\s+)?(?:gsk_|AIza)[A-Za-z0-9_-]+', '[redacted]', detail)
+    detail = ' '.join(''.join(c for c in detail if c.isprintable() or c.isspace()).split())[:320]
+    if 'model_permission_blocked_org' in detail:
+        actions[403] = (
+            'Ask an org admin to allow this model at https://console.groq.com/settings/limits'
+        )
+    elif 'model_permission_blocked_project' in detail:
+        actions[403] = 'Allow this model at https://console.groq.com/settings/project/limits'
+    return ' '.join(part for part in (f'HTTP {exc.code}.', detail, actions.get(exc.code)) if part)
+
+
 def read_json(response):
     data = response.read(1_048_577)
     if len(data) > 1_048_576:
@@ -133,7 +176,7 @@ class FallbackProvider:
         cooldown = _cooldown(exc, self.failures)
         if cooldown:
             self.retry_at = self.clock() + cooldown
-        code = f'HTTP {exc.code}' if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+        code = cloud_error_message(exc)
         name = self._cloud_name()
         if partial:
             self.last_backend = 'gemini interrupted'
@@ -502,12 +545,20 @@ class ChatCloud(LocalLLM):
         self.url = 'https://api.groq.com/openai/v1/chat/completions'
         self.key, self.model = key, model
 
+    def available_models(self):
+        request = urllib.request.Request('https://api.groq.com/openai/v1/models')
+        request.add_unredirected_header('Authorization', f'Bearer {self.key}')
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            return sorted(row['id'] for row in read_json(response)['data'])
+
     def _open(self, history, stream=False, *, deadline=None):
         body = self._request(history, stream)
         body.update(model=self.model, max_completion_tokens=256)
         del body['max_tokens']
         if self.model.startswith('openai/gpt-oss-'):
             body.update(reasoning_effort='low', include_reasoning=False)
+        elif self.model == 'qwen/qwen3.8-27b':
+            body.update(reasoning_effort='none')
         request = urllib.request.Request(
             self.url,
             json.dumps(body).encode(),
@@ -521,7 +572,7 @@ class ChatCloud(LocalLLM):
 
 def _configured_cloud(service, config, *, alternate=None):
     if service == 'groq':
-        key = os.getenv('GROQ_API_KEY')
+        key = os.getenv('GROQ_API_KEY', '').strip()
         if not key:
             raise ValueError('Groq requires GROQ_API_KEY.')
         return ChatCloud(key, os.getenv('ROVER_GROQ_MODEL', 'openai/gpt-oss-20b'), config)

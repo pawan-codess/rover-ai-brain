@@ -288,3 +288,89 @@ unchanged until there is evidence of benefit. Unclear times get a clarification.
 transcription result gets one bounded retry window. The 800 ms default endpoint stays
 in place while representative pause tests are pending. Keep Ryan available and compare
 perceived prosody on actual audio before changing the speaking rate.
+
+## Windows validation checkpoint
+
+### Diagnose Groq before speaking
+
+From the repo, run:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -CheckCloud
+```
+
+Enter the Groq key at the hidden prompt. Approve the short completion if you want to
+verify actual streaming generation. The checker lists models first, then sends the same
+small prompt directly to the selected provider. It reports first text and completion
+time and never falls back while checking. Add `-BackupCloud gemini` to check Gemini
+separately. Use `-Online -Cloud groq -BackupCloud gemini -Preflight` to verify both before
+starting voice. A failed or skipped preflight stops startup.
+
+If GPT-OSS 20B is blocked, verify a listed model you are allowed to use before selecting it.
+For example, rerun `-CheckCloud -GroqModel qwen/qwen3.8-27b` if your key lists it.
+The Qwen candidate uses the documented no-reasoning setting. Select the same model
+on launch only once its completion passes. Compare it with the default GPT-OSS 20B
+using `-BenchmarkCloud` and the same `-GroqModel` option in separate runs. Benchmark
+output includes first text, first speakable phrase, total text and failures. Score usefulness
+from the displayed replies. These timings exclude microphone and audio playback.
+
+A project model block is configured in [Project Settings → Limits](https://console.groq.com/settings/project/limits).
+Allow only the intended model or ask the project admin. An organization block requires
+an organization admin at [Organization Settings → Limits](https://console.groq.com/settings/limits).
+Only change settings you control. A 403 with a different error code can have another cause.
+See [Groq model permissions](https://console.groq.com/docs/model-permissions) and
+[error codes](https://console.groq.com/docs/errors). The remote Linux session has no keys;
+its HTTPS proxy also refuses this destination. That response does not diagnose the laptop 403.
+
+### Record and calibrate Hey Rover
+
+Use separate sessions and speakers for training, calibration and final evaluation.
+Record consented natural Nepali-English utterances across distances, speed and noise.
+Use negative clips of ordinary conversation, TV and near sounds like “Hey Robert”.
+Keep active speakers and recording files private.
+
+```powershell
+$data = "$env:LOCALAPPDATA/ROVER/wake-dataset"
+$model = "$env:TEMP/hey_rover.onnx"
+.\.venv\Scripts\python.exe -m tools.record_wake $data train positive --count 20
+.\.venv\Scripts\python.exe -m tools.record_wake $data train negative --count 20
+```
+
+Repeat those commands with `calibration` and `eval` using held-out audio. Use
+`--device INDEX` to select the microphone and `--seconds` to set each capture length.
+Train with the command in [Hey Rover training and installation](#hey-rover-training-and-installation).
+Then choose settings on calibration clips and check them once on held-out evaluation clips:
+
+```powershell
+.\.venv\Scripts\python.exe -m tools.train_wake $data $model --calibrate --consecutive 3
+.\.venv\Scripts\python.exe -m tools.train_wake $data $model --evaluate-only --threshold 0.5 --consecutive 3
+```
+
+Substitute the chosen threshold and count in the final command. The new trainer
+emphasizes difficult training negatives. In a hosted experiment, the revised 4,838-byte
+head at threshold 0.5 still had 10/43 false clips and 0/6 misses with one frame. Three
+consecutive frames reduced false clips to 2/43 and missed 1/6 synthetic positives.
+The extra frames add up to 160 ms of confirmation delay. These clip results still
+do not qualify the model for deployment. Keep `-TestJarvis` for testing until a real
+Hey Rover model passes. On deployment, match the validated settings with
+`-WakeThreshold` and `-WakeConsecutive`.
+
+### Recognition and personal details
+
+Create a private UTF-8 file with one phrase per line, for example `Pawan Dahal`,
+`Kathmandu`, `Budhanilkantha`, `Nepal` and `Rover`. Run with
+`-VocabularyFile PATH` to enable local Whisper hotwords. Compare tiny.en and base.en
+on identical private clips with [the Whisper benchmark](#conversation-and-provider-comparisons).
+Run first without the vocabulary, then with `--vocabulary-file PATH --hint-mode hotwords`
+or `--hint-mode initial_prompt`. Compare word error rate and median transcription time.
+Tiny.en remains available. No local accuracy improvement has been established here.
+
+Voice facts require confirmation. Say “no,” then “actually Pawan Dahal,” or
+“spell P A W A N space D A H A L.” Say “yes” to save the corrected value or “cancel”
+to leave the previous value alone. Unconfirmed drafts stay out of persistent history.
+In the text interface, `Remember name = Pawan Dahal` edits the name directly.
+
+On the laptop, first check authenticated Groq generation. Then test a name correction,
+an offline reminder and the same provider prompts. The expectation is fewer needless
+cloud requests and fewer incorrect saved facts; physical wake accuracy and end-to-end
+latency still require your recordings and device measurements.

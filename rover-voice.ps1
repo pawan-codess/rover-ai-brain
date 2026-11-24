@@ -4,6 +4,10 @@ param(
     [switch]$Online,
     [switch]$Local,
     [switch]$BenchmarkCloud,
+    [switch]$CheckCloud,
+    [switch]$Preflight,
+    [string]$GroqModel,
+    [string]$VocabularyFile,
     [switch]$TestJarvis,
     [ValidateSet('gemini', 'groq')]
     [string]$Cloud,
@@ -17,6 +21,8 @@ param(
     [string]$Voice = 'en_US-ryan-medium',
     [ValidateRange(0.01, 1.0)]
     [double]$WakeThreshold = 0.5,
+    [ValidateRange(1, 5)]
+    [int]$WakeConsecutive = 1,
     [ValidateRange(0, 30)]
     [double]$FollowupSeconds = 8,
     [ValidateRange(320, 1600)]
@@ -62,7 +68,8 @@ function Set-RoverCloudKey($variable, $service) {
 
 Push-Location $PSScriptRoot
 try {
-    if ($BenchmarkCloud -and !$Online) { throw 'BenchmarkCloud requires -Online.' }
+    if ($CheckCloud) { $Online = $true; if (!$Cloud) { $Cloud = 'groq' } }
+    if (($BenchmarkCloud -or $Preflight) -and !$Online) { throw 'BenchmarkCloud requires -Online.' }
     if ($Inspect) {
         git status --short --branch
         git log -1 --oneline
@@ -125,6 +132,7 @@ try {
         '--whisper-threads', $Threads, '--endpoint-ms', $EndpointMs,
         '--vad-threshold', $VadThreshold, '--min-speech-ms', $MinSpeechMs,
         '--wake-threshold', $WakeThreshold.ToString($invariant),
+        '--wake-consecutive', $WakeConsecutive,
         '--speech-start-seconds', $SpeechStartSeconds.ToString($invariant))
     if ($PSBoundParameters.ContainsKey('FollowupSeconds')) {
         $voiceArgs += @('--followup-seconds', $FollowupSeconds.ToString($invariant))
@@ -134,16 +142,19 @@ try {
     if ($InputDevice) { $voiceArgs += @('--input-device', $InputDevice) }
     if ($OutputDevice) { $voiceArgs += @('--output-device', $OutputDevice) }
     if ($TestJarvis) { $voiceArgs += @('--wake-model', 'hey_jarvis') }
+    if ($VocabularyFile) { $voiceArgs += @('--vocabulary-file', $VocabularyFile) }
     if ($Local) { $voiceArgs += '--local' }
 
     $savedKey = $env:GEMINI_API_KEY
     $savedGroq = $env:GROQ_API_KEY
+    $savedGroqModel = $env:ROVER_GROQ_MODEL
     $savedCloud = $env:ROVER_CLOUD_PROVIDER
     $savedBackup = $env:ROVER_CLOUD_SECONDARY
     $savedModel = $env:ROVER_MODEL
     try {
         if ($Online) {
             $voiceArgs += '--online'
+            if ($GroqModel) { $env:ROVER_GROQ_MODEL = $GroqModel }
             if ($Cloud) { $env:ROVER_CLOUD_PROVIDER = $Cloud }
             if ($BackupCloud) { $env:ROVER_CLOUD_SECONDARY = $BackupCloud }
             $primary = $env:ROVER_CLOUD_PROVIDER
@@ -155,6 +166,11 @@ try {
             }
             if ($providers -contains 'groq') { Set-RoverCloudKey 'GROQ_API_KEY' 'Groq' }
         }
+        if ($CheckCloud -or $Preflight) {
+            $checks = @($providers | Where-Object { $_ })
+            Invoke-RoverPython -m tools.check_cloud @checks
+            if ($CheckCloud) { return }
+        }
         if ($BenchmarkCloud) {
             $choices = @($providers | Where-Object { $_ })
             if ($Local) { $choices += 'local' }
@@ -165,6 +181,7 @@ try {
     } finally {
         $env:GEMINI_API_KEY = $savedKey
         $env:GROQ_API_KEY = $savedGroq
+        $env:ROVER_GROQ_MODEL = $savedGroqModel
         $env:ROVER_CLOUD_PROVIDER = $savedCloud
         $env:ROVER_CLOUD_SECONDARY = $savedBackup
         $env:ROVER_MODEL = $savedModel
