@@ -176,8 +176,14 @@ def timed_stream(deltas, speak, name, *, diagnostics=None, on_interrupt=None):
             first = False
             yield delta
 
+    def interrupted(exc, *, partial):
+        if on_interrupt is not None:
+            on_interrupt(exc, partial=partial)
+        elif diagnostics:
+            diagnostics('error', f'{name} stream interrupted. Kept the spoken portion.')
+
     try:
-        return speak_stream(observed(), speak, on_interrupt=on_interrupt)
+        return speak_stream(observed(), speak, on_interrupt=interrupted)
     finally:
         deltas.close()
 
