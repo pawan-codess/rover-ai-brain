@@ -1,1 +1,11 @@
-# rover-ai-brain
+# ROVER AI Brain
+
+Early Member 3 prototype for a Raspberry Pi tabletop companion. Python 3.11+; no runtime third-party packages.
+
+Run `python rover.py` for offline text mode. Commands: `time`, `remember color = blue`, `recall color`, `forget color`, `quit`. Hardware requests do not actuate motors. Do not enter sensitive information into memory; SQLite is not encrypted.
+
+Optional online mode: set GEMINI_API_KEY and ROVER_MODEL (a supported model name) in your environment, then run `python rover.py --online`. Live API integration is not tested and may incur charges. Text conversation is sent to the provider.
+
+Tests: install pytest, then run `python -m pytest -q`.
+
+Voice, wake word, VAD, reminders, local inference and physical integration are pending. See PROJECT_STATUS.md.

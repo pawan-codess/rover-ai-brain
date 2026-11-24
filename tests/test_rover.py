@@ -1,0 +1,52 @@
+from rover import Brain, Memory, Gemini
+import pytest
+
+
+def test_memory_persistence(tmp_path):
+    path = tmp_path / 'memory.db'
+    mem = Memory(path)
+    assert Brain(mem).respond('remember color = blue') == 'Remembered.'
+    mem.close()
+    mem = Memory(path)
+    brain = Brain(mem)
+    assert brain.respond('recall color') == 'blue'
+    assert brain.respond('forget color') == 'Forgotten.'
+    assert brain.respond('recall color') == 'I have no saved value for that.'
+    mem.close()
+
+
+def test_offline_and_hardware():
+    mem = Memory(':memory:')
+    brain = Brain(mem)
+    assert 'offline mode' in brain.respond('hello')
+    assert brain.respond('time').startswith('It is ')
+    assert 'no movement' in brain.respond('look left')
+    assert 'catch' in brain.respond('  ')
+    mem.close()
+
+
+def test_provider_and_history():
+    class Provider:
+        def reply(self, history):
+            assert len(history) <= 12
+            return 'Hello!'
+    mem = Memory(':memory:')
+    brain = Brain(mem, Provider())
+    for _ in range(20):
+        assert brain.respond('hi') == 'Hello!'
+    assert len(brain.history) == 12
+    mem.close()
+
+
+def test_network_failure():
+    class Provider:
+        def reply(self, history):
+            raise TimeoutError()
+    mem = Memory(':memory:')
+    assert 'unavailable' in Brain(mem, Provider()).respond('hi')
+    mem.close()
+
+
+def test_invalid_model():
+    with pytest.raises(ValueError):
+        Gemini('dummy', '../bad')
