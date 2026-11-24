@@ -178,6 +178,24 @@ class StreamPlaybackError(RuntimeError):
     """A failure from the audio device, distinct from a provider failure."""
 
 
+_PUNCTUATION = re.compile(r'[.!?](?=\s|$)')
+_ABBREVIATION = re.compile(
+    r'(?:\b(?:mr|mrs|ms|dr|prof|st|jr|sr|vs|etc|e\.g|i\.e)|\b[a-z])\.$', re.I
+)
+
+
+def _sentence_end(text):
+    for match in _PUNCTUATION.finditer(text):
+        end = match.end()
+        if match[0] != '.':
+            return end
+        if end == len(text) and end > 1 and text[end - 2].isdigit():
+            continue  # A later delta may turn this into a decimal.
+        if not _ABBREVIATION.search(text[:end]):
+            return end
+    return None
+
+
 def speak_stream(deltas, speak, *, on_interrupt=None):
     """Speak complete bounded phrases and return only the text delivered."""
     pending = ''
@@ -186,9 +204,9 @@ def speak_stream(deltas, speak, *, on_interrupt=None):
         for delta in deltas:
             pending += delta
             while pending:
-                end = re.search(r'[.!?](?=\s)', pending)
-                if end and end.end() <= 300:
-                    split = end.end()
+                end = _sentence_end(pending)
+                if end and end <= 300:
+                    split = end
                 elif len(pending) > 300:
                     split = pending.rfind(' ', 0, 301)
                     if split <= 0:

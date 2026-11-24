@@ -151,11 +151,47 @@ is consistently rejected, and `-FollowupSeconds 8` to suit conversation cadence.
 `-WakeBeep` pauses the microphone. Wait for the chime to end before speaking.
 
 The first device-write timing is a software proxy; the acoustic onset also includes output
-buffering and hardware delay. Stream read time excludes time spent playing prior chunks;
-stream wall time can include that playback. Gemini voice uses
+buffering and hardware delay. The network reader can receive text while the audio thread
+is playing earlier phrases. Its completion timing measures the network worker; bounded queue
+backpressure can delay it on long streams. Gemini voice uses
 [streamGenerateContent](https://ai.google.dev/api/generate-content#method:-models.streamgeneratecontent)
 and keeps the portion already spoken on interruption. Compare laptop stage timings under the same
 device, model and noise conditions. A simulated turn and hosted recordings cannot establish laptop
 or Pi latency. To check sustained conversation, ask the Einstein follow-ups, pause during a
 sentence, try a quiet turn, say goodbye, then wait through an unanswered wake. Also check for
 speaker feedback and provider fallback with internet disconnected.
+
+
+### Gemini reliability and latency checks
+
+The laptop reported four failed calls out of eight (two HTTP 503s and two timeouts), first text
+in 1.36–4.25 seconds, and fallback taking about 6.1 seconds on failures. Whisper took about
+420 ms and Piper was fast. Use those numbers as the comparison baseline. Google documents
+[503 as temporary overload or downtime](https://aistudio.google.com/docs/api-errors).
+The timeout reports alone do not identify where the request stalled.
+
+The next voice run uses a 4.8-second budget to produce the first speakable cloud phrase. Set
+`ROVER_CLOUD_TIMEOUT` to adjust it. One HTTP 503 before a response opens can retry after
+200 ms if there is enough time. Server delays up to 500 ms are respected. A timeout
+skips immediate retry and pauses new requests to that model for 15 seconds initially or
+30 seconds on repeated failure. Two unsuccessful 503 turns also trigger a cooldown.
+Authentication, model-access and rate-limit errors trigger longer cooldowns. The terminal
+still reports the reason. Local llama.cpp has its own start budget and remains opt-in.
+
+[Gemini 3.1 Flash-Lite](https://aistudio.google.com/docs/models/gemini-3.1-flash-lite) stays
+the default. For an opt-in A/B run, set `ROVER_MODEL` to
+[`gemini-3.5-flash-lite`](https://aistudio.google.com/docs/models/gemini-3.5-flash-lite)
+or [`gemini-3.6-flash`](https://aistudio.google.com/docs/models/gemini-3.6-flash).
+Check access and pricing for your Google project before testing. All three use minimal thinking
+for voice requests. To use a secondary instead of the same-model retry, set
+`ROVER_GEMINI_SECONDARY_MODEL` to a different model. The primary leaves up to 1.5 seconds
+of the shared budget for the secondary. It receives the original question and context.
+The terminal shows which model is being tried. Clear the variable to disable the secondary.
+Use `-Local` with a running llama.cpp server if you need a fallback independent of Gemini.
+
+Compare first-text latency, first device write and failure rate across repeated turns.
+Try `-EndpointMs 640` for a separate run with your natural sentence pauses.
+Synthetic tests confirm that 640 ms ends a turn during a 720 ms pause and 800 ms preserves it.
+The potential gain is 160 ms, so 800 ms remains the default pending a good laptop result.
+The overlap test uses an injected network stream and playback callback. Actual laptop overlap,
+new failure rates and paid or free-tier Gemini inference were not measured here.

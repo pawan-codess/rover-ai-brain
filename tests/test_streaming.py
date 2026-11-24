@@ -95,11 +95,11 @@ def test_mock_network_reads_while_playback_is_still_active():
 
     def deltas():
         assert get_ident() != owner
-        yield 'First sentence. S'
+        yield 'First sentence.'
         if not playing.wait(1):
             raise TimeoutError('Playback did not start.')
         second_read.set()
-        yield 'econd sentence.'
+        yield ' Second sentence.'
 
     def speak(phrase):
         assert get_ident() == owner
