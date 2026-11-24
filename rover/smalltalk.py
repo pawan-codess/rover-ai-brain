@@ -5,9 +5,10 @@ import re
 PATTERNS = [
     (r'hello|hi|hey|hi there|yo', '{greeting}'),
     (r'good (morning|afternoon|evening|night)', 'Good {0}{suffix}!'),
+    (r'are you happy', 'I’m happy to keep you company.'),
     (r'how are you(?: doing)?|what[’\']s up|how[’\']s it going', 'Doing well. How about you?'),
     (r'who are you', 'I am {name}, your tabletop companion.'),
-    (r'what can you do', 'I can remember facts, set reminders, and tell you the time.'),
+    (r'what can you do(?: for me)?', 'I can remember facts, set reminders, and tell you the time.'),
     (r'thank you|thanks(?: a lot)?', 'You are welcome.'),
     (r'goodbye|bye|see you', 'See you later!'),
     (r'tell me (?:a|another) joke', '{joke}'),

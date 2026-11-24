@@ -11,7 +11,8 @@ NUMBERS.update(
     {'twenty': 20, 'thirty': 30, 'a couple of': 2, 'a': 1, 'an': 1, 'half a': 0.5, 'half an': 0.5}
 )
 DURATION = rf'(?:[+-]?\d+|{"|".join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)'
-TIMING = rf'(?:in {DURATION}|(?:every day |tomorrow )?at \d{{1,2}}(?::\d{{1,2}})?(?: ?[ap]m)?)'
+CLOCK_TIME = r'\d{1,2}(?::\d{2})?(?: ?[ap]m)?'
+TIMING = rf'(?:in {DURATION}|(?:every day |tomorrow )?at {CLOCK_TIME})'
 EXAMPLE = 'Choose a time such as in 10 minutes, at 5 pm, or tomorrow at 9 am.'
 
 
@@ -62,7 +63,7 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
     hour, minute = int(match[1]), int(match[2] or 0)
     if minute > 59 or hour > 23 or (match[3] and not 1 <= hour <= 12):
         raise ValueError('Choose a valid clock time, such as 5 pm or 17:30.')
-    if not match[3] and match[2] is None and 1 <= hour <= 12:
+    if not match[3] and 1 <= hour <= 12 and not match[1].startswith('0'):
         raise AmbiguousTime(text)
     if match[3]:
         hour = hour % 12 + (12 if match[3] == 'pm' else 0)
@@ -84,15 +85,17 @@ def parse_reminder(text: str, now: datetime) -> Reminder | None:
         if not re.search(r'\bremind me\b', text, re.I):
             return None
         before = re.fullmatch(
-            rf'({TIMING}) remind me to (.+)|remind me ({TIMING}) to (.+)', text, re.I
+            rf'({TIMING}) remind me (to|that) (.+)|remind me ({TIMING}) (to|that) (.+)', text, re.I
         )
-        after = re.fullmatch(rf'remind me to (.+?) ({TIMING})', text, re.I)
+        after = re.fullmatch(rf'remind me (to|that) (.+?) ({TIMING})', text, re.I)
         if before:
-            timing, label = (before[1], before[2]) if before[1] else (before[3], before[4])
+            timing, connector, label = before.groups()[:3] if before[1] else before.groups()[3:]
         elif after:
-            label, timing = after.groups()
+            connector, label, timing = after.groups()
         else:
             raise ValueError(EXAMPLE)
+        if connector.lower() == 'that':
+            label = 'that ' + label
     if not 1 <= len(label) <= 200:
         raise ValueError('Choose a reminder description of 1 to 200 characters.')
     try:

@@ -66,3 +66,27 @@ def test_missing_cloud_credentials_show_configuration_error(monkeypatch, capsys)
         configured_provider(argparse.ArgumentParser(), args)
     assert error.value.code == 2
     assert 'requires GEMINI_API_KEY and ROVER_MODEL' in capsys.readouterr().err
+
+
+def test_gemini_request_keeps_context_and_uses_visible_reply(monkeypatch):
+    from io import BytesIO
+
+    from rover.providers import Gemini
+
+    def open_request(request, timeout):
+        body = json.loads(request.data)
+        assert body['generationConfig']['thinkingConfig'] == {'thinkingLevel': 'MINIMAL'}
+        assert [item['role'] for item in body['contents']] == ['user', 'model', 'user']
+        return BytesIO(
+            b'{"candidates":[{"content":{"parts":[{"thought":true,"text":"private"},'
+            b'{"text":"March 14, "},{"text":"1879."}]}}]}'
+        )
+
+    monkeypatch.setattr('urllib.request.urlopen', open_request)
+    provider = Gemini('test-key', 'gemini-3.1-flash-lite')
+    turns = [
+        ('user', 'Who was Einstein?'),
+        ('model', 'A physicist.'),
+        ('user', 'When was he born?'),
+    ]
+    assert provider.reply(turns) == 'March 14, 1879.'

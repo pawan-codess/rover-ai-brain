@@ -76,3 +76,46 @@ Save a fact, restart, and clear history while retaining the fact. Try a daily re
 Open the browser demo. In voice mode test wake, follow-up expiry, `goodbye`, and device reconnection.
 With authorized cloud credentials and a local LLM, disconnect the network, then stop the local
 server to exercise both fallbacks.
+
+## Windows laptop voice
+
+Use the existing Python 3.11 virtual environment. Commands below use Windows PowerShell 5.1.
+From the repository, run `powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Inspect`
+to see the Git revision, CPU, RAM, drive space, Python and audio devices. Execution policy applies
+only to the new PowerShell process.
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Setup
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1
+```
+
+Setup explicitly downloads Whisper tiny.en, the Piper LJSpeech medium English voice and the
+default Hey Jarvis wake assets. Whisper and Piper live under `%LOCALAPPDATA%\ROVER\models`.
+Wake assets live in the ignored virtual environment. This setup uses no PyTorch. Piper's
+[voice model card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD)
+documents the public-domain training dataset and mono 22,050 Hz output. Start with tiny.en on
+CPU INT8 and two threads. Use `-Setup -WhisperModel base.en` and `-WhisperModel base.en`
+to install and compare the larger model only if tiny.en accuracy needs improvement.
+
+Use `-InputDevice 1 -OutputDevice 3` with the appropriate indices from `-Inspect` if laptop
+defaults are wrong. ROVER requests 16 kHz mono PCM input and the voice's native output rate.
+If Windows refuses input, check microphone access for desktop apps and try the matching MME
+device before changing hardware settings.
+
+For intelligence, create a key in [Google AI Studio](https://aistudio.google.com/apikey).
+Run the launcher with `-Online` only if you authorize requests and any applicable charges.
+The script prompts for the key locally without echo and restores the prior environment after
+exit. The default is [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/models/gemini-3.1-flash-lite).
+Only transcript text, recent conversation and relevant stored facts go to Gemini.
+Add `-Local` if a llama.cpp server is already running locally to enable local fallback.
+
+Say **Hey Jarvis**, pause, then ask who Einstein was. Ask when he was born and where, each
+within eight seconds after the reply. Save and recall your favorite food, set a reminder in
+two turns, and say goodbye. Check that silence returns to wake mode and that playback does
+not wake the assistant. Test with speakers and then headphones if echo is suspected.
+
+Use a consented 16 kHz mono PCM WAV with the benchmark command above and the installed model paths.
+Add `--piper-model` and, only with authorization, `--online`. Compare the same clip on tiny.en and
+base.en. Use Windows Task Manager for process CPU and memory during the run. Benchmark output covers
+initialization, synthesis and response readiness. Time to first audible playback requires a device
+measurement. Keep recordings and keys out of Git.

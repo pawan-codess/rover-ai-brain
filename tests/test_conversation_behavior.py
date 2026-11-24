@@ -48,3 +48,25 @@ def test_joke_rotation(brain, preset):
     jokes = [brain.respond('Tell me another joke') for _ in range(6)]
     assert len(set(jokes[:5])) == 5
     assert all(first != second for first, second in zip(jokes, jokes[1:]))
+
+
+def test_laptop_reported_phrases(brain):
+    assert brain.respond('Can you remember person named Dina is goated?') == 'Remembered.'
+    assert 'Dina is goated' in brain.respond('What do you remember about me?')
+    assert brain.respond('Remember that my favourite food is momo.') == 'Remembered.'
+    assert brain.respond('What’s my favourite food?') == 'momo'
+    assert 'keep you company' in brain.respond('Are you happy?')
+    assert 'set reminders' in brain.respond('What can you do for me?')
+    assert 'remind you that Dina is the goat' in brain.respond(
+        'Remind me in 2 minutes that Dina is the goat'
+    )
+
+
+def test_clock_reply_needs_meridiem_and_preserves_minutes(brain):
+    assert brain.respond('2:05').startswith('What would you like')
+    assert brain.respond('Remind me to study') == 'When should I remind you?'
+    assert brain.respond('2:05') == 'AM or PM?'
+    assert '2:05 pm' in brain.respond('pm')
+    assert '2:05 am' in brain.respond('Remind me at 02:05 to study')
+    assert brain.respond('Remind me that Dina is the goat') == 'When should I remind you?'
+    assert 'remind you that Dina is the goat' in brain.respond('in two minutes')

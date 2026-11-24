@@ -10,13 +10,17 @@ def normalize_key(key):
 
 
 def memory_intent(text):
-    candidate = text.strip().rstrip('.?!')
+    candidate = text.strip().rstrip('.?!').replace('’', "'")
     match = re.fullmatch(
-        r'(?:please )?(?:remember (?:that )?)?my ([\w -]{1,40}?) is (.{1,200})', candidate, re.I
+        r'(?:(?:please |can you )?remember (?:that )?)?my ([\w -]{1,40}?) is (.{1,200})',
+        candidate,
+        re.I,
     )
     if match:
         return 'save', normalize_key(match[1]), match[2]
-    match = re.fullmatch(r'remember that (.{1,200})', candidate, re.I)
+    match = re.fullmatch(
+        r'(?:remember that|can you remember(?: that)?) (.{1,200})', candidate, re.I
+    )
     if match:
         words = re.findall(r'\w+', match[1].lower())
         return 'save', 'note ' + ' '.join(words[:5])[:35], match[1]

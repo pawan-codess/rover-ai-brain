@@ -138,6 +138,8 @@ class Gemini:
             'contents': [{'role': role, 'parts': [{'text': message}]} for role, message in history],
             'generationConfig': {'maxOutputTokens': 128},
         }
+        if self.model == 'gemini-3.1-flash-lite':
+            body['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'MINIMAL'}
         request = urllib.request.Request(
             url,
             json.dumps(body).encode(),
@@ -145,7 +147,8 @@ class Gemini:
         )
         with urllib.request.urlopen(request, timeout=self.timeout) as response:
             data = read_json(response)
-        return data['candidates'][0]['content']['parts'][0]['text']
+        parts = data['candidates'][0]['content']['parts']
+        return ''.join(part.get('text', '') for part in parts if not part.get('thought'))
 
 
 class LocalLLM:
