@@ -11,3 +11,7 @@
 ## Audio backend integration
 - Optional Vosk, eSpeak, openWakeWord and sounddevice adapters.
 - Voice CLI and two additional tests; real eSpeak synthesis tested.
+
+## Companion capabilities
+- Add persistent reminder commands, personality presets and safety-controller request interface.
+- Adjust wake model identifier and preserve user-first LLM history.

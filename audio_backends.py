@@ -38,7 +38,7 @@ class EspeakTTS:
 
 
 class OpenWake:
-    def __init__(self, model='hey jarvis', threshold=0.5):
+    def __init__(self, model='hey_jarvis', threshold=0.5):
         if not 0 < threshold <= 1:
             raise ValueError('Invalid wake threshold')
         from openwakeword.model import Model

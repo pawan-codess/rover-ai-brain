@@ -9,7 +9,7 @@ from voice import VoicePipeline
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--vosk-model', required=True)
-    parser.add_argument('--wake-model', default='hey jarvis')
+    parser.add_argument('--wake-model', default='hey_jarvis')
     parser.add_argument('--espeak', default='espeak')
     parser.add_argument('--db', default='rover.db')
     parser.add_argument('--online', action='store_true')
