@@ -18,7 +18,7 @@ def test_memory_persistence(tmp_path):
 def test_offline_and_hardware():
     mem = Memory(':memory:')
     brain = Brain(mem)
-    assert 'offline mode' in brain.respond('hello')
+    assert brain.respond('hello') == 'Hi!'
     assert brain.respond('time').startswith('It is ')
     assert 'no movement' in brain.respond('look left')
     assert 'catch' in brain.respond('  ')
