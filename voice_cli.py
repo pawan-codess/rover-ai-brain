@@ -12,6 +12,8 @@ def main():
     parser.add_argument('--vosk-model', required=True)
     parser.add_argument('--wake-model', default='hey_jarvis')
     parser.add_argument('--espeak', default='espeak')
+    parser.add_argument('--espeak-voice', default='en')
+    parser.add_argument('--espeak-rate', type=int, default=175)
     parser.add_argument('--piper-model')
     parser.add_argument('--silero', action='store_true')
     try:
@@ -26,7 +28,7 @@ def main():
     provider = configured_provider(parser, args)
     memory = Memory(args.db)
     try:
-        pipeline = VoicePipeline(Brain(memory, provider, config=config), VoskSTT(args.vosk_model), PiperTTS(args.piper_model) if args.piper_model else EspeakTTS(args.espeak), OpenWake(args.wake_model), vad=SileroVAD() if args.silero else energy_vad, followup_seconds=config.followup_seconds)
+        pipeline = VoicePipeline(Brain(memory, provider, config=config), VoskSTT(args.vosk_model), PiperTTS(args.piper_model) if args.piper_model else EspeakTTS(args.espeak, args.espeak_voice, args.espeak_rate), OpenWake(args.wake_model), vad=SileroVAD() if args.silero else energy_vad, followup_seconds=config.followup_seconds)
         print('Listening for configured wake word. Ctrl+C to exit.', flush=True)
         run_microphone(pipeline)
     except KeyboardInterrupt:

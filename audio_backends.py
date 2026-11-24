@@ -1,5 +1,6 @@
 """Optional offline audio engines; imports are lazy for text-only use."""
 import json
+import re
 import subprocess
 import time
 
@@ -21,11 +22,15 @@ class VoskSTT:
 
 
 class EspeakTTS:
-    def __init__(self, executable='espeak', voice='en'):
-        self.executable, self.voice = executable, voice
+    def __init__(self, executable='espeak', voice='en', rate=175):
+        if not re.fullmatch(r'[A-Za-z0-9_+.-]{1,40}', voice) or voice in ('.', '..'):
+            raise ValueError('Invalid eSpeak voice name.')
+        if not 80 <= rate <= 300:
+            raise ValueError('eSpeak speech rate must be between 80 and 300.')
+        self.executable, self.voice, self.rate = executable, voice, rate
 
     def synthesize(self, text):
-        return subprocess.run([self.executable, '-v', self.voice, '--stdout', '--stdin'], input=text[:2000].encode(), stdout=subprocess.PIPE, check=True, timeout=30).stdout
+        return subprocess.run([self.executable, '-v', self.voice, '-s', str(self.rate), '--stdout', '--stdin'], input=text[:2000].encode(), stdout=subprocess.PIPE, check=True, timeout=30).stdout
 
     def speak(self, text):
         import io

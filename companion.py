@@ -44,6 +44,18 @@ class Companion:
             with self.memory.db:
                 count = self.memory.db.execute('DELETE FROM reminders WHERE id=?', (int(match[1]),)).rowcount
             return 'Reminder cancelled.' if count else 'Reminder not found.'
+        if lower.startswith('call yourself '):
+            name = text[len('call yourself '):].strip()
+            if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9 '-]{0,29}", name):
+                return 'Choose a robot name of 1 to 30 letters, digits, spaces, apostrophes, or hyphens.'
+            self.memory.remember('_name', name)
+            return f'You can call me {name}.'
+        if lower.startswith('style '):
+            style = text[len('style '):].strip()
+            if len(style) > 160:
+                return 'Choose a style of up to 160 characters.'
+            self.memory.remember('_style', '' if style.lower() == 'reset' else style)
+            return 'Model reply style updated.'
         match = re.fullmatch(r'personality (friendly|concise|playful)', lower)
         if match:
             self.memory.remember('_personality', match[1])

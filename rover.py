@@ -139,7 +139,7 @@ class Brain:
             if len(self.greeted_at) > 128:
                 del self.greeted_at[next(iter(self.greeted_at))]
             name = self.memory.recall('name', event.user_id)
-            return f'Hello, {name}!' if name else 'Hello! Good to see you.'
+            return self._greeting(name)
         return None
 
     def respond_voice(self, text, speak):
@@ -276,27 +276,52 @@ class Brain:
     def _prepare_provider(self, facts):
         if isinstance(self.provider, (Gemini, LocalLLM, FallbackProvider)):
             self.provider.prompt = system_prompt(
-                'ROVER', self.memory.recall('_personality') or 'friendly',
+                self.name, self.personality,
                 self.config.format_time(self.clock()), [(k, v) for k, v in facts if safe_fact(k, v)],
+                self.memory.recall('_style') or '',
             )
+
+    @property
+    def name(self):
+        return self.memory.recall('_name') or 'ROVER'
+
+    @property
+    def personality(self):
+        value = self.memory.recall('_personality')
+        return value if value in ('concise', 'playful') else 'friendly'
+
+    def _greeting(self, name=None):
+        suffix = f', {name}' if name else ''
+        return {
+            'friendly': f'Hi{suffix}!',
+            'concise': f'Hello{suffix}.',
+            'playful': f'Hey{suffix}! Happy to see you.',
+        }[self.personality]
 
     def _offline(self, text, facts, unavailable=False):
         if facts:
             return self._describe_facts(facts)
         name = self.memory.recall('name', self.user_id) if self.user_id else None
-        greeting = f'Hi, {name}!' if name else 'Hi!'
+        greeting = self._greeting(name)
         replies = {
-            'hello': greeting, 'hi': greeting, 'good morning': 'Good morning!',
+            'hello': greeting, 'hi': greeting, 'good morning': f'Good morning{", " + name if name else ""}!',
             'how are you': 'Doing well. How about you?',
-            'who are you': 'I am ROVER, your tabletop companion.',
+            'who are you': f'I am {self.name}, your tabletop companion.',
             'what can you do': 'I can remember facts, set reminders, and tell you the time.',
             'thank you': 'You are welcome.', 'goodbye': 'See you later!',
-            'tell me a joke': 'Why did the robot take a vacation? It needed to recharge.',
+            'tell me a joke': ('Why did the robot take a vacation? It needed to recharge.'
+                               if self.personality != 'playful' else
+                               'Why did the robot bring a ladder? It wanted to reach the cloud.'),
         }
         reply = replies.get(normalize_command(text).lower())
+        limit = {
+            'friendly': 'I’m in offline mode. I can help with reminders, memory, and the time.',
+            'playful': 'My offline mode is ready for reminders, memories, and time checks!',
+            'concise': 'Offline mode. Ask for reminders, memory, or time.',
+        }[self.personality]
         if unavailable:
-            return 'My language model is unavailable. ' + (reply or replies['what can you do'])
-        return reply or 'I’m in offline mode. I can help with reminders, memory, and the time.'
+            return 'My language model is unavailable. ' + (reply or limit)
+        return reply or limit
 
 
 def configured_provider(parser, args):
