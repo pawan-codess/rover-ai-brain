@@ -52,7 +52,7 @@ def test_mock_voice_pipeline_uses_selected_model_and_sensitivity(monkeypatch):
     memory = Memory(':memory:')
     try:
         pipeline = _pipeline(args, memory, None, config)
-        assert selected == ['en_US-ryan-medium.onnx', ('hey_jarvis', 0.65)]
+        assert selected == ['en_US-ryan-medium.onnx', ('hey_jarvis', 0.65, 1)]
         assert pipeline.followup_seconds == 12
     finally:
         memory.close()

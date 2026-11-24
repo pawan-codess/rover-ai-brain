@@ -10,7 +10,7 @@ from rover import Brain, Memory, configured_provider
 from rover.audio.capture import run_microphone
 from rover.audio.diagnostics import VoiceDiagnostics
 from rover.audio.pipeline import VoicePipeline
-from rover.audio.stt import VoskSTT, WhisperSTT
+from rover.audio.stt import VoskSTT, WhisperSTT, load_vocabulary
 from rover.audio.tts import EspeakTTS, PiperTTS
 from rover.audio.vad import AdaptiveEnergyVAD, SileroVAD
 from rover.audio.wake import OpenWake, default_wake_model, wake_phrase
@@ -46,8 +46,10 @@ def _parser(config: Config) -> argparse.ArgumentParser:
     stt_options.add_argument('--list-devices', action='store_true')
     parser.add_argument('--input-device', type=_device)
     parser.add_argument('--output-device', type=_device)
+    parser.add_argument('--vocabulary-file', type=Path)
     parser.add_argument('--whisper-threads', type=int, default=2)
     parser.add_argument('--wake-model', default=default_wake_model())
+    parser.add_argument('--wake-consecutive', type=int, choices=range(1, 6), default=1)
     parser.add_argument('--wake-threshold', type=float, default=0.5)
     parser.add_argument('--endpoint-ms', type=int, choices=range(320, 1601, 80), default=800)
     parser.add_argument('--speech-start-seconds', type=float, default=3)
@@ -115,10 +117,11 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
     diagnostics('setup', f'Wake: {wake_name} | STT: {recognizer} | Voice: {voice}')
     diagnostics('setup', f'Reply chain: {sources}')
     diagnostics('loading', 'Speech recognition')
+    hints = {'vocabulary': load_vocabulary(args.vocabulary_file)} if args.vocabulary_file else {}
     stt = (
         VoskSTT(args.vosk_model)
         if args.vosk_model
-        else WhisperSTT(args.whisper_model, args.whisper_threads)
+        else WhisperSTT(args.whisper_model, args.whisper_threads, **hints)
     )
     diagnostics('loading', 'Speech synthesis')
     tts = (
@@ -136,7 +139,7 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
         brain,
         stt,
         tts,
-        OpenWake(args.wake_model, args.wake_threshold),
+        OpenWake(args.wake_model, args.wake_threshold, args.wake_consecutive),
         vad=vad,
         followup_seconds=args.followup_seconds,
         silence_frames=args.endpoint_ms // 80,

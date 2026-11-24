@@ -28,3 +28,11 @@ def test_mock_provider_comparison_reports_failures_and_successes():
 @pytest.mark.parametrize('reference, guess, expected', [([], ['a'], 1), (['a'], [], 1)])
 def test_word_errors_handles_empty_input(reference, guess, expected):
     assert word_errors(reference, guess) == expected
+
+
+def test_local_vocabulary_file_accepts_windows_bom(tmp_path):
+    from rover.audio.stt import load_vocabulary
+
+    path = tmp_path / 'vocabulary.txt'
+    path.write_bytes('# local only\r\nPawan Dahal\r\nKathmandu\r\n'.encode('utf-8-sig'))
+    assert load_vocabulary(path) == 'Pawan Dahal, Kathmandu'

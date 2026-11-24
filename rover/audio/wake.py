@@ -19,9 +19,11 @@ def wake_phrase(model: str) -> str:
 
 
 class OpenWake:
-    def __init__(self, model: str | None = None, threshold: float = 0.5) -> None:
+    def __init__(self, model: str | None = None, threshold: float = 0.5, consecutive=1) -> None:
         if not 0 < threshold <= 1:
             raise ValueError('Invalid wake threshold')
+        if not 1 <= consecutive <= 5:
+            raise ValueError('Use 1–5 consecutive wake frames.')
         model = model or default_wake_model()
         if model.lower().endswith('.onnx') and not Path(model).is_file():
             raise ValueError(
@@ -33,13 +35,17 @@ class OpenWake:
         self.model = Model(wakeword_models=[model], inference_framework='onnx')
         self.threshold = threshold
         self.confidence = 0.0
+        self.consecutive = consecutive
+        self.hits = 0
 
     def __call__(self, frame: bytes) -> bool:
         import numpy as np
 
         scores = self.model.predict(np.frombuffer(frame, dtype='<i2'))
         self.confidence = float(max(scores.values(), default=0.0))
-        return self.confidence >= self.threshold
+        self.hits = self.hits + 1 if self.confidence >= self.threshold else 0
+        return self.hits >= self.consecutive
 
     def reset(self) -> None:
+        self.hits = 0
         self.model.reset()

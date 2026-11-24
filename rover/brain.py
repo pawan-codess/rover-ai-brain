@@ -27,6 +27,17 @@ from rover.timeparse import (
 )
 
 
+def _spelled_value(text: str) -> str | None:
+    pieces = re.split(r'[ ,.-]+', text.strip().lower())
+    if not pieces or any(
+        piece != 'space' and not re.fullmatch(r'[a-z]', piece) for piece in pieces
+    ):
+        return None
+    value = ''.join(' ' if piece == 'space' else piece for piece in pieces)
+    value = ' '.join(value.split()).title()
+    return value or None
+
+
 class Brain:
     def __init__(self, memory, provider=None, controller=None, *, config=None, clock=time.time):
         self.memory, self.provider = memory, provider
@@ -48,6 +59,7 @@ class Brain:
             self.reminder_context = None
             self.ambiguous_time = None
             self.reminder_draft = None
+            self.pending_fact = None
             self.history = (
                 self.memory.conversation(
                     user_id, min(self.config.history_turns, self.config.history_retention)
@@ -80,6 +92,7 @@ class Brain:
 
     def respond(self, text: str, *, speak: Callable[[str], None] | None = None) -> str:
         self.last_response_backend = 'offline rules'
+        self.private_fact_turn = False
         self.diagnostics = getattr(self, 'diagnostics', None)
         text = text.strip()
         if len(text) > 2000 or not text:
@@ -104,11 +117,53 @@ class Brain:
             self.reminder_context = None
             self.ambiguous_time = None
             self.reminder_draft = None
+            self.pending_fact = None
             return 'Conversation history cleared.'
+        confirmation = self._confirm_fact(text, command)
+        if confirmation is not None:
+            return confirmation
         answer = self._answer(text, speak=speak)
-        if answer != 'Please choose a short fact without credentials or secrets.':
+        if (
+            not self.private_fact_turn
+            and answer != 'Please choose a short fact without credentials or secrets.'
+        ):
             self._record_turn(text, answer)
         return answer
+
+    def _confirm_fact(self, text: str, command: str) -> str | None:
+        pending, self.pending_fact = self.pending_fact, None
+        if pending is None or self.clock() - pending[2] > 90:
+            return None
+        key, value, _ = pending
+        if command in ('yes', 'yes, correct', 'correct', "that's right", 'that’s right'):
+            self.memory.remember(key, value, self.user_id)
+            return "Got it. I'll remember that."
+        if command in ('cancel', 'never mind', 'cancel that'):
+            return 'Okay, I left it unchanged.'
+        if command == 'no':
+            self.pending_fact = pending
+            return 'Say “actually” and the correction, spell it, or say cancel.'
+        proposal = re.fullmatch(r'(?:actually[, ]+|spell )(.{1,200})[.!?]?', text, re.I)
+        if proposal:
+            value = proposal[1].rstrip('.!?')
+            if command.startswith('spell '):
+                value = _spelled_value(value)
+                if value is None:
+                    self.pending_fact = pending
+                    return 'Say each letter separately. Say “space” between words.'
+            else:
+                correction = memory_intent(value)
+                if correction and correction[:2] == ('save', key):
+                    value = correction[2]
+                elif correction:
+                    self.pending_fact = pending
+                    return 'Please correct the same detail, or say cancel.'
+            if safe_fact(key, value):
+                self.pending_fact = (key, value, self.clock())
+                return f'Did I get that right: {value}?'
+            self.pending_fact = pending
+            return 'Please give only the corrected detail, or say cancel.'
+        return None
 
     def _record_turn(self, text, answer):
         answer = answer[:2000]
@@ -306,10 +361,14 @@ class Brain:
             return 'Anytime.'
         if lower.replace('’', "'") == "i'm going to eat":
             return 'Enjoy your meal!'
+        if lower in ('thank you', 'thanks', 'good morning'):
+            return self._offline(text, [])
+        if lower in ('what is your name', "what's your name", 'what’s your name'):
+            return f'I’m {self.name}.'
         followup = self._reminder_followup(normalized)
         if followup is not None:
             return followup
-        memory_answer = self._memory_answer(text, lower)
+        memory_answer = self._memory_answer(text, lower, voice=speak is not None)
         if memory_answer is not None:
             return memory_answer
         command = self._companion_answer(normalized, lower)
@@ -317,7 +376,7 @@ class Brain:
             return command
         return self._model_answer(text, speak)
 
-    def _memory_answer(self, text: str, lower: str) -> str | None:
+    def _memory_answer(self, text: str, lower: str, *, voice=False) -> str | None:
         if lower in ('what do you know about me', 'what do you remember about me'):
             return self._describe_facts(self.memory.facts(self.user_id))
         intent = memory_intent(text)
@@ -336,6 +395,10 @@ class Brain:
             if self.user_id is None:
                 return 'I need a recognized user to access personal memory.'
             if action == 'save':
+                if voice:
+                    self.pending_fact = (key, value, self.clock())
+                    self.private_fact_turn = True
+                    return f'Did I get that right: {value}?'
                 self.memory.remember(key, value, self.user_id)
                 return "Got it. I'll remember that."
             if action == 'forget':

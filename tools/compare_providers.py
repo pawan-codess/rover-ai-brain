@@ -8,7 +8,7 @@ import statistics
 import time
 
 from rover.config import Config
-from rover.providers import PROVIDER_ERRORS, LocalLLM, _configured_cloud
+from rover.providers import PROVIDER_ERRORS, LocalLLM, _configured_cloud, speak_stream
 from rover.text_normalize import validate_reply
 
 PROMPTS = (
@@ -30,7 +30,7 @@ def statistics_ms(values):
 
 
 def measure(provider, rounds, show_replies):
-    first, complete, outcomes = [], [], []
+    first, phrase, complete, outcomes = [], [], [], []
     for _ in range(rounds):
         for prompt_id, history in enumerate(PROMPTS, 1):
             started = time.perf_counter()
@@ -38,7 +38,21 @@ def measure(provider, rounds, show_replies):
             try:
                 initial = next(deltas)
                 first_ms = (time.perf_counter() - started) * 1000
-                answer = validate_reply(initial + ''.join(deltas))
+                first_phrase = []
+
+                def speak(_):
+                    if not first_phrase:
+                        first_phrase.append((time.perf_counter() - started) * 1000)
+
+                def chunks():
+                    yield initial
+                    yield from deltas
+
+                def interrupted(exc, *, partial):
+                    raise exc
+
+                answer = validate_reply(speak_stream(chunks(), speak, on_interrupt=interrupted))
+                phrase.extend(first_phrase)
             except (StopIteration, *PROVIDER_ERRORS) as exc:
                 status = getattr(exc, 'code', None)
                 error = f'HTTP {status}' if status is not None else type(exc).__name__
@@ -57,6 +71,7 @@ def measure(provider, rounds, show_replies):
         'attempts': len(outcomes),
         'failure_percent': round(100 * (len(outcomes) - len(first)) / len(outcomes), 1),
         'first_text': statistics_ms(first),
+        'first_phrase': statistics_ms(phrase),
         'complete_text': statistics_ms(complete),
         'outcomes': outcomes,
     }

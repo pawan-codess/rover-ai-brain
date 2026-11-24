@@ -7,7 +7,7 @@ import statistics
 import time
 from pathlib import Path
 
-from rover.audio.stt import WhisperSTT
+from rover.audio.stt import WhisperSTT, load_vocabulary
 from tools.metrics import elapsed_ms, read_pcm
 
 
@@ -31,9 +31,9 @@ def word_errors(reference, guess):
     return previous[-1]
 
 
-def compare(model, samples, threads):
+def compare(model, samples, threads, **hints):
     started = time.perf_counter()
-    recognizer = WhisperSTT(model, threads)
+    recognizer = WhisperSTT(model, threads, **hints)
     cold = elapsed_ms(started)
     times = []
     errors = references = empty = 0
@@ -57,6 +57,8 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('manifest', type=Path, help='JSON list of {"wav": "...", "text": "..."}.')
     parser.add_argument('models', nargs='+', type=Path)
+    parser.add_argument('--vocabulary-file', type=Path)
+    parser.add_argument('--hint-mode', choices=('hotwords', 'initial_prompt'), default='hotwords')
     parser.add_argument('--threads', type=int, default=2)
     args = parser.parse_args()
     samples = [
@@ -65,9 +67,15 @@ def main():
     ]
     if not samples or not all(reference for _, reference in samples):
         parser.error('Include at least one clip and nonempty reference text for every clip.')
+    hints = (
+        dict(vocabulary=load_vocabulary(args.vocabulary_file), hint_mode=args.hint_mode)
+        if args.vocabulary_file
+        else {}
+    )
     print(
         json.dumps(
-            {str(path): compare(path, samples, args.threads) for path in args.models}, indent=2
+            {str(path): compare(path, samples, args.threads, **hints) for path in args.models},
+            indent=2,
         )
     )
 
