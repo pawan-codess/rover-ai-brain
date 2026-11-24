@@ -73,3 +73,5 @@ class VoicePipeline:
             self.frames.clear()
             self.quiet = 0
             self.heard = False
+            if hasattr(self.vad, 'reset'):
+                self.vad.reset()
