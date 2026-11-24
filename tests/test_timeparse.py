@@ -40,7 +40,7 @@ def test_legacy_and_overdue_daily(tmp_path):
         memory.db.execute('CREATE TABLE reminders (id INTEGER PRIMARY KEY, due REAL NOT NULL, label TEXT NOT NULL)')
         memory.db.execute('INSERT INTO reminders VALUES (1, ?, ?)', (now[0], 'legacy'))
     companion = Companion(memory, clock=lambda: now[0])
-    assert companion.command('every day at 10 am remind me to stretch') == 'Reminder 2 saved.'
+    assert companion.command('every day at 10 am remind me to stretch') == 'Okay, I’ll remind you to stretch every day at 10:00 am.'
     memory.close()
     memory = Memory(path)
     try:

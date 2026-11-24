@@ -181,7 +181,7 @@ class VoicePipeline:
                 answer = self.brain.respond(text)
             if not spoke:
                 speak_chunk(answer)
-            reopen = normalize_command(text).lower() not in ('stop moving', 'goodbye', 'end conversation')
+            reopen = normalize_command(text).lower() not in ('stop moving', 'goodbye', 'bye', 'see you', 'good night', 'end conversation')
             return answer
         finally:
             self.reset_capture(keep_ambient=bool(reopen and self.followup_seconds))

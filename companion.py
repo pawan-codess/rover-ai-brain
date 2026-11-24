@@ -4,7 +4,7 @@ import re
 import time
 from config import Config
 from interfaces import ACTIONS, Controller
-from timeparse import parse_reminder
+from timeparse import parse_reminder, spoken_time
 
 
 class Companion:
@@ -12,6 +12,7 @@ class Companion:
         self.memory = memory
         self.controller = controller
         self.clock = clock
+        self.last_reminder_id = None
         self.user_id = 'default'
         self.config = config if config is not None else Config.from_env()
         with memory.db:
@@ -26,6 +27,7 @@ class Companion:
             memory.db.execute('CREATE INDEX IF NOT EXISTS reminders_user_due ON reminders(user_id,due,id)')
 
     def save_reminder(self, reminder):
+        self.last_reminder_id = None
         if self.user_id is None:
             return 'I need a recognized user to save a reminder.'
         with self.memory.db:
@@ -33,9 +35,22 @@ class Companion:
                 'INSERT INTO reminders (due,label,repeat,user_id) VALUES (?,?,?,?)',
                 (reminder.due, reminder.label, 'daily' if reminder.daily else None, self.user_id),
             )
-        return f'Reminder {cursor.lastrowid} saved.'
+        self.last_reminder_id = cursor.lastrowid
+        when = self.config.local_time(reminder.due)
+        now = self.config.local_time(self.clock())
+        if reminder.daily:
+            schedule = f'every day at {spoken_time(when)}'
+        elif when.date() == now.date():
+            schedule = f'at {spoken_time(when)}'
+        elif (when.date() - now.date()).days == 1:
+            schedule = f'at {spoken_time(when)} tomorrow'
+        else:
+            schedule = f'at {spoken_time(when)} on {when:%B} {when.day}'
+        action = 'wake you up' if reminder.label == 'wake up' else f'remind you to {reminder.label}'
+        return f"Okay, I’ll {action} {schedule}."
 
     def command(self, text):
+        self.last_reminder_id = None
         lower = text.lower()
         try:
             reminder = parse_reminder(text, self.config.local_time(self.clock()))

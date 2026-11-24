@@ -12,7 +12,7 @@ def test_reminder(tmp_path):
     now = [1000]
     m = Memory(tmp_path/'test.db')
     c = Companion(m, clock=lambda: now[0])
-    assert c.command('remind me in 2 minutes to study') == 'Reminder 1 saved.'
+    assert c.command('remind me in 2 minutes to study') == 'Okay, I’ll remind you to study at 6:03:40 am.'
     assert not c.due()
     m.db.close()
     c = Companion(Memory(tmp_path/'test.db'), clock=lambda: now[0])

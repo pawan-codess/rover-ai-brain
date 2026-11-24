@@ -3,9 +3,25 @@ import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-DURATION = r'(?:[+-]?\d+|an?|half an?) (?:seconds?|minutes?|hours?|days?)'
+NUMBERS = dict(zip('one two three four five six seven eight nine ten eleven twelve'.split(),
+                   range(1, 13)))
+NUMBERS.update({'twenty': 20, 'thirty': 30, 'a couple of': 2, 'a': 1, 'an': 1,
+                'half a': 0.5, 'half an': 0.5})
+DURATION = rf"(?:[+-]?\d+|{'|'.join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)"
 TIMING = rf'(?:in {DURATION}|(?:every day |tomorrow )?at \d{{1,2}}(?::\d{{1,2}})?(?: ?[ap]m)?)'
 EXAMPLE = 'Choose a time such as in 10 minutes, at 5 pm, or tomorrow at 9 am.'
+
+
+class AmbiguousTime(ValueError):
+    def __init__(self, timing, label=None):
+        super().__init__('AM or PM?')
+        self.timing = timing
+        self.label = label
+
+
+def spoken_time(when: datetime) -> str:
+    precision = '%I:%M:%S %p' if when.second else '%I:%M %p'
+    return when.strftime(precision).lstrip('0').lower()
 
 
 @dataclass(frozen=True)
@@ -23,7 +39,7 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
     if relative:
         number, unit = relative[1].rsplit(' ', 1)
         factor = {'second': 1, 'minute': 60, 'hour': 3600, 'day': 86400}[unit.rstrip('s')]
-        amount = {'a': 1, 'an': 1, 'half a': 0.5, 'half an': 0.5}.get(number)
+        amount = NUMBERS.get(number)
         if amount is None:
             if len(number) > 10:
                 raise ValueError(EXAMPLE)
@@ -38,6 +54,8 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
     hour, minute = int(match[1]), int(match[2] or 0)
     if minute > 59 or hour > 23 or (match[3] and not 1 <= hour <= 12):
         raise ValueError('Choose a valid clock time, such as 5 pm or 17:30.')
+    if not match[3] and match[2] is None and 1 <= hour <= 12:
+        raise AmbiguousTime(text)
     if match[3]:
         hour = hour % 12 + (12 if match[3] == 'pm' else 0)
     due = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
@@ -48,17 +66,27 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
 
 def parse_reminder(text: str, now: datetime) -> Reminder | None:
     text = text.strip().rstrip('.!?')
-    if not re.search(r'\bremind me\b', text, re.I):
-        return None
-    before = re.fullmatch(rf'({TIMING}) remind me to (.+)|remind me ({TIMING}) to (.+)', text, re.I)
-    after = re.fullmatch(rf'remind me to (.+?) ({TIMING})', text, re.I)
-    if before:
-        timing, label = (before[1], before[2]) if before[1] else (before[3], before[4])
-    elif after:
-        label, timing = after.groups()
+    alarm = re.fullmatch(r'(set an alarm for|wake me up) (.+)', text, re.I)
+    if alarm:
+        timing = alarm[2]
+        if not timing.lower().startswith(('at ', 'tomorrow ', 'in ', 'every day ')):
+            timing = 'at ' + timing
+        label = 'wake up' if alarm[1].lower() == 'wake me up' else 'check your alarm'
     else:
-        raise ValueError(EXAMPLE)
+        if not re.search(r'\bremind me\b', text, re.I):
+            return None
+        before = re.fullmatch(rf'({TIMING}) remind me to (.+)|remind me ({TIMING}) to (.+)', text, re.I)
+        after = re.fullmatch(rf'remind me to (.+?) ({TIMING})', text, re.I)
+        if before:
+            timing, label = (before[1], before[2]) if before[1] else (before[3], before[4])
+        elif after:
+            label, timing = after.groups()
+        else:
+            raise ValueError(EXAMPLE)
     if not 1 <= len(label) <= 200:
         raise ValueError('Choose a reminder description of 1 to 200 characters.')
-    due, daily = parse_time(timing, now)
+    try:
+        due, daily = parse_time(timing, now)
+    except AmbiguousTime as exc:
+        raise AmbiguousTime(exc.timing, label) from exc
     return Reminder(label, due, daily)

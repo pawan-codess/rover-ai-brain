@@ -1,0 +1,61 @@
+"""Deterministic conversational replies, separate from command matching."""
+import re
+
+PATTERNS = [
+    (r'hello|hi|hey|hi there|yo', '{greeting}'),
+    (r'good (morning|afternoon|evening|night)', 'Good {0}{suffix}!'),
+    (r'how are you(?: doing)?|what[’\']s up|how[’\']s it going', 'Doing well. How about you?'),
+    (r'who are you', 'I am {name}, your tabletop companion.'),
+    (r'what can you do', 'I can remember facts, set reminders, and tell you the time.'),
+    (r'thank you|thanks(?: a lot)?', 'You are welcome.'),
+    (r'goodbye|bye|see you', 'See you later!'),
+    (r'tell me (?:a|another) joke', '{joke}'),
+    (r'what is the date|what day is it', 'It is {date}.'),
+    (r'i[’\']m sad', 'I’m sorry you’re feeling sad. I’m here if you want to talk.'),
+    (r'i[’\']m tired', 'You’ve earned a breather. I’ll be here when you’re ready.'),
+    (r'i[’\']m bored', 'Want to hear a joke or tell me about something you like?'),
+]
+
+JOKES = (
+    'Why did the robot take a vacation? It needed to recharge.',
+    'Why did the robot bring a ladder? It wanted to reach the cloud.',
+    'Why did the teddy bear skip dessert? It was stuffed.',
+    'Why was the calendar nervous? Its days were numbered.',
+    'Why did the bicycle fall over? It was two-tired.',
+    'Why did the mushroom get invited? It was a fungi.',
+    'Why did the book join the police? It wanted to go undercover.',
+)
+ORDERS = {'friendly': (0, 2, 3, 4, 5), 'concise': (0, 3, 6, 4, 2), 'playful': (1, 5, 6, 2, 4)}
+LIMITS = {
+    'friendly': 'I’m in offline mode. I can help with reminders, memory, and the time.',
+    'playful': 'My offline mode is ready for reminders, memories, and time checks!',
+    'concise': 'Offline mode. Ask for reminders, memory, or time.',
+}
+
+
+class SmallTalk:
+    def __init__(self):
+        self.indices = dict.fromkeys(ORDERS, 0)
+        self.last_joke = None
+
+    def joke(self, personality: str) -> str:
+        order = ORDERS[personality]
+        index = self.indices[personality]
+        if order[index] == self.last_joke:
+            index = (index + 1) % len(order)
+        self.last_joke = order[index]
+        self.indices[personality] = (index + 1) % len(order)
+        return JOKES[self.last_joke]
+
+    def reply(self, text, personality, name, personal_name, greeting, today):
+        for pattern, template in PATTERNS:
+            match = re.fullmatch(pattern, text)
+            if match:
+                if template == '{joke}':
+                    return self.joke(personality)
+                return template.format(
+                    *match.groups(), greeting=greeting, name=name,
+                    suffix=f', {personal_name}' if personal_name else '',
+                    date=today.strftime('%A, %B ') + str(today.day) + today.strftime(', %Y'),
+                )
+        return LIMITS[personality]

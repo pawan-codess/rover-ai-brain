@@ -11,7 +11,8 @@ import json
 import time
 from companion import Companion
 from runtime import TEXT_HELP, LocalLLM, text_loop
-from timeparse import Reminder, parse_reminder, parse_time
+from timeparse import AmbiguousTime, DURATION, Reminder, parse_reminder, parse_time, spoken_time
+from smalltalk import SmallTalk
 from audit_tools import normalize_command, validate_reply
 from memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
 
@@ -122,6 +123,7 @@ class Brain:
         self.config = self.companion.config
         self.clock = clock
         self.greeted_at = {}
+        self.smalltalk = SmallTalk()
         self.set_user('default')
 
     def set_user(self, user_id):
@@ -131,6 +133,7 @@ class Brain:
             self.user_id = user_id
             self.companion.user_id = user_id
             self.reminder_context = None
+            self.ambiguous_time = None
             self.history = self.memory.conversation(user_id, min(self.config.history_turns, self.config.history_retention)) if user_id and self.config.history_retention else []
 
     def handle_event(self, event: Event) -> str | None:
@@ -174,6 +177,7 @@ class Brain:
                 self.memory.clear_conversation(self.user_id)
             self.history.clear()
             self.reminder_context = None
+            self.ambiguous_time = None
             return 'Conversation history cleared.'
         answer = self._answer(text, speak=speak)
         if answer != 'Please choose a short fact without credentials or secrets.':
@@ -196,33 +200,51 @@ class Brain:
         pending, self.reminder_context = self.reminder_context, None
         if pending and now - pending[2] > 90:
             pending = None
+        ambiguity, self.ambiguous_time = self.ambiguous_time, None
+        if ambiguity and now - ambiguity[2] <= 90:
+            timing, label, _ = ambiguity
+            match = re.fullmatch(r'(?:([0-9]{1,2}) ?)?([ap]m)', text, re.I)
+            if match:
+                prefix, _, hour = timing.rpartition('at ')
+                timing = f'{prefix}at {match[1] or hour} {match[2]}'
+                return self._save_followup(label, timing, now)
+        try:
+            complete = parse_reminder(text, self.config.local_time(now))
+        except AmbiguousTime as exc:
+            self.ambiguous_time = (exc.timing, exc.label, now)
+            return str(exc)
+        except ValueError:
+            complete = None
         incomplete = re.fullmatch(r'remind me to (.{1,200})', text, re.I)
-        if incomplete:
-            try:
-                complete = parse_reminder(text, self.config.local_time(now))
-            except ValueError:
-                complete = None
-            if complete is None and not re.search(r'\b(?:in|at) [0-9+-]|\btomorrow at ', incomplete[1], re.I):
-                self.reminder_context = (incomplete[1], None, now)
-                return 'When should I remind you?'
+        if incomplete and complete is None and not re.search(
+            rf'\bin {DURATION}\b|\b(?:in|at) [0-9+-]|\btomorrow at ', incomplete[1], re.I
+        ):
+            self.reminder_context = (incomplete[1], None, now)
+            return 'When should I remind you?'
         if pending and pending[1] is None:
             timing = re.sub(r'^make it ', '', text, flags=re.I)
-            if re.match(r'\d|an? |half ', timing, re.I):
+            if re.fullmatch(DURATION, timing, re.I):
                 timing = 'in ' + timing
             if timing.lower().startswith(('in ', 'at ', 'tomorrow ', 'every day ')):
-                try:
-                    due, daily = parse_time(timing, self.config.local_time(now))
-                except ValueError as exc:
-                    self.reminder_context = pending
-                    return str(exc)
-                answer = self.companion.save_reminder(Reminder(pending[0], due, daily))
-                self.reminder_context = (pending[0], answer, now)
-                return answer
+                return self._save_followup(pending[0], timing, now)
         if text.lower() == 'what about tomorrow':
             if pending and pending[1]:
                 return 'Should I add a new reminder for tomorrow or replace the existing one? Give the task and time to add one.'
             return 'What would you like me to remind you about tomorrow, and at what time?'
         return None
+
+    def _save_followup(self, label, timing, now):
+        try:
+            due, daily = parse_time(timing, self.config.local_time(now))
+        except AmbiguousTime as exc:
+            self.ambiguous_time = (exc.timing, label, now)
+            return str(exc)
+        except ValueError as exc:
+            self.reminder_context = (label, None, now)
+            return str(exc)
+        answer = self.companion.save_reminder(Reminder(label, due, daily))
+        self.reminder_context = (label, self.companion.last_reminder_id, now)
+        return answer
 
     def _answer(self, text, speak=None):
         if len(text) > 2000:
@@ -235,6 +257,7 @@ class Brain:
             return TEXT_HELP
         if lower == 'end conversation':
             self.reminder_context = None
+            self.ambiguous_time = None
             return 'See you later!'
         followup = self._reminder_followup(normalized)
         if followup is not None:
@@ -265,11 +288,11 @@ class Brain:
             return self.memory.recall(key, self.user_id) or 'I have no saved value for that.'
         command = self.companion.command(normalized)
         if command is not None:
-            if re.fullmatch(r'Reminder \d+ saved\.', command):
-                self.reminder_context = (normalized, command, self.clock())
+            if self.companion.last_reminder_id is not None:
+                self.reminder_context = (normalized, self.companion.last_reminder_id, self.clock())
             return command
         if lower in ('time', 'what time is it', 'what time is it?'):
-            return self.companion.config.local_time(self.companion.clock()).strftime('It is %H:%M.')
+            return f'It is {spoken_time(self.config.local_time(self.clock()))}.'
         facts = relevant_facts(self.memory.db, text, 10, self.user_id)
         if facts and not self.provider:
             return self._describe_facts(facts)
@@ -334,26 +357,11 @@ class Brain:
         if facts:
             return self._describe_facts(facts)
         name = self.memory.recall('name', self.user_id) if self.user_id else None
-        greeting = self._greeting(name)
-        replies = {
-            'hello': greeting, 'hi': greeting, 'good morning': f'Good morning{", " + name if name else ""}!',
-            'how are you': 'Doing well. How about you?',
-            'who are you': f'I am {self.name}, your tabletop companion.',
-            'what can you do': 'I can remember facts, set reminders, and tell you the time.',
-            'thank you': 'You are welcome.', 'goodbye': 'See you later!',
-            'tell me a joke': ('Why did the robot take a vacation? It needed to recharge.'
-                               if self.personality != 'playful' else
-                               'Why did the robot bring a ladder? It wanted to reach the cloud.'),
-        }
-        reply = replies.get(normalize_command(text).lower())
-        limit = {
-            'friendly': 'I’m in offline mode. I can help with reminders, memory, and the time.',
-            'playful': 'My offline mode is ready for reminders, memories, and time checks!',
-            'concise': 'Offline mode. Ask for reminders, memory, or time.',
-        }[self.personality]
-        if unavailable:
-            return 'My language model is unavailable. ' + (reply or limit)
-        return reply or limit
+        reply = self.smalltalk.reply(
+            normalize_command(text).lower(), self.personality, self.name, name,
+            self._greeting(name), self.config.local_time(self.clock()),
+        )
+        return 'My language model is unavailable. ' + reply if unavailable else reply
 
 
 def configured_provider(parser, args, config=None):
