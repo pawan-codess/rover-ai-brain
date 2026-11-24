@@ -16,11 +16,34 @@ from rover.config import Config
 from rover.providers import add_provider_options
 
 
+def _device(value: str) -> str | int:
+    return int(value) if value.isdecimal() else value
+
+
+def _select_devices(args: argparse.Namespace) -> bool:
+    import sounddevice as sd
+
+    if args.list_devices:
+        print(sd.query_devices())
+        return True
+    for value, kind in ((args.input_device, 'input'), (args.output_device, 'output')):
+        if value is not None:
+            try:
+                sd.query_devices(value, kind=kind)
+            except (ValueError, sd.PortAudioError) as exc:
+                raise ValueError(f'Invalid {kind} device. Run --list-devices. ({exc})') from exc
+    sd.default.device = (args.input_device, args.output_device)
+    return False
+
+
 def _parser(config: Config) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser()
     stt_options = parser.add_mutually_exclusive_group(required=True)
     stt_options.add_argument('--vosk-model')
     stt_options.add_argument('--whisper-model')
+    stt_options.add_argument('--list-devices', action='store_true')
+    parser.add_argument('--input-device', type=_device)
+    parser.add_argument('--output-device', type=_device)
     parser.add_argument('--whisper-threads', type=int, default=2)
     parser.add_argument('--wake-model', default='hey_jarvis')
     parser.add_argument('--espeak', default='espeak')
@@ -40,9 +63,12 @@ def main() -> int:
         argparse.ArgumentParser().error(str(exc))
     parser = _parser(config)
     args = parser.parse_args()
-    provider = configured_provider(parser, args, config)
     memory = None
     try:
+        if args.list_devices or args.input_device is not None or args.output_device is not None:
+            if _select_devices(args):
+                return 0
+        provider = configured_provider(parser, args, config)
         memory = Memory(args.db)
         pipeline = _pipeline(args, memory, provider, config)
         print('Listening for configured wake word. Ctrl+C to exit.', flush=True)
