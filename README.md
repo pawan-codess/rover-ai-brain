@@ -6,10 +6,9 @@ Hybrid tabletop companion AI for a shared Raspberry Pi 4. The Python core uses t
 
 ## Start Rover on Windows
 
-For an already configured laptop, open PowerShell and run:
+For an already configured laptop, open PowerShell in the repository root and run:
 
 ```powershell
-cd C:\Users\Hello\rover-ai-brain
 powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -GroqModel openai/gpt-oss-120b -TestJarvis -VerboseAudio -WakeBeep -FollowupSeconds 12
 ```
 

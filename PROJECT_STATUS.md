@@ -8,7 +8,7 @@ Member 3 owns the AI brain of a tabletop companion robot. Target: Raspberry Pi 4
 ## Current working checkpoint
 The user successfully conversed with Rover on Windows using Groq GPT-OSS 120B after switching from urllib to the official Groq SDK. Authenticated model listing (11 models) and a short streamed completion passed; first text and total completion were 719 ms. User reported loving the subsequent voice interaction; no post-fix end-to-end timing log has been supplied. Earlier Gemini tests were intermittent (503/timeouts); it remains the backup. The exact cause of the old Groq 403 was not captured.
 
-Latest tested code: `bab0bcb` on `feature/groq-sdk-transport` (PR #10). PRs #5–10 form a stacked chain from main; do not start new work from stale main before consolidation. Windows and Ubuntu CI passed on that code; Codex reported 136 passed / 3 skipped locally. Native Pi and integrated hardware remain unverified.
+Main includes the Windows voice and Groq SDK work from PRs #5–10. The original Windows checkpoint used SDK commit `bab0bcb`. Native Pi and integrated hardware remain unverified.
 
 ## Architecture and decisions
 - Wake: openWakeWord; use **Hey Jarvis** via `-TestJarvis` until a validated **Hey Rover** ONNX is installed. The prototype is not shipped; synthetic evaluation with three consecutive frames missed 1/6 positives and falsely activated on 2/43 negatives. Real accented audio and false wakes/hour still need evaluation.
@@ -28,10 +28,9 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -C
 Enter keys privately; approve only intended quota usage. See [testing](docs/TESTING.md) for setup, private vocabulary, wake training and benchmarks.
 
 ## Next work (in order)
-1. Consolidate stacked PRs into main; preserve the known-good checkpoint.
-2. Measure actual Groq voice latency and reliability; test memory, reminders and follow-ups.
-3. Collect consented real wake recordings; train/calibrate/evaluate Hey Rover before enabling it.
-4. Compare tiny.en/base.en and vocabulary hints with Nepali-accented recordings; measure latency and accuracy.
-5. Deploy to ARM64 Pi, profile RAM/CPU/temperature alongside teammate workloads, then integrate OLED and controller safely.
+1. Measure actual Groq voice latency and reliability; test memory, reminders and follow-ups.
+2. Collect consented real wake recordings; train/calibrate/evaluate Hey Rover before enabling it.
+3. Compare tiny.en/base.en and vocabulary hints with Nepali-accented recordings; measure latency and accuracy.
+4. Deploy to ARM64 Pi, profile RAM/CPU/temperature alongside teammate workloads, then integrate OLED and controller safely.
 
 Update this file in place after meaningful milestones. Put historical changes in [CHANGELOG](CHANGELOG.md), operating instructions/evidence in [TESTING](docs/TESTING.md), and design/safety in [ARCHITECTURE](docs/ARCHITECTURE.md). Never commit keys, private recordings, databases, virtual environments or weights.

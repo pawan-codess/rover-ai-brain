@@ -345,18 +345,12 @@ class Brain:
             return 'I did not catch that.'
         if lower == 'help':
             return TEXT_HELP
-        if lower in ('end conversation', 'goodbye', 'bye', 'stop moving'):
+        if lower in ('end conversation', 'goodbye', 'bye', 'see you', 'stop moving'):
             self.reminder_context = self.ambiguous_time = self.reminder_draft = None
-        if lower == 'end conversation':
-            self.reminder_context = None
-            self.ambiguous_time = None
-            self.reminder_draft = None
-            return 'See you later!'
+            if lower != 'stop moving':
+                return 'See you later!'
         if lower in MOTION_COMMANDS:
             return self._companion_answer(normalized, lower)
-        if lower in ('goodbye', 'bye', 'see you'):
-            self.reminder_context = self.ambiguous_time = self.reminder_draft = None
-            return 'See you later!'
         if lower in ('thanks buddy', 'thanks, buddy'):
             return 'Anytime.'
         if lower.replace('’', "'") == "i'm going to eat":

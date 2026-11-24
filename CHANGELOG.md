@@ -1,6 +1,8 @@
 # Release notes
 
 ## Windows voice checkpoint — 2026-11-24
+
+PRs #5–10 are integrated into main. The consolidation also streamlines the testing guide and removes duplicate conversation-exit state resets.
 - PR #5: Windows launcher, Whisper/Piper setup and voice smoke checks.
 - PR #6: male Ryan voice, live diagnostics, separate speech-start and endpoint waits, streamed replies and expression states.
 - PR #7: bounded cloud recovery, cooldowns, concurrent network reading/playback, shorter replies.
