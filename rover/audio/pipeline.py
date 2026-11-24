@@ -1,5 +1,7 @@
 import queue
+import subprocess
 import time
+import wave
 from enum import Enum
 from typing import Protocol
 
@@ -13,6 +15,8 @@ class State(str, Enum):
     LISTENING = 'listening'
     TRANSCRIBING = 'transcribing'
     THINKING = 'thinking'
+    HAPPY = 'happy'
+    SAD = 'sad'
     ENDING = 'ending'
     ERROR = 'error'
     SPEAKING = 'speaking'
@@ -44,6 +48,7 @@ class VoicePipeline:
         diagnostics=None,
         onset_frames=None,
         recover=False,
+        min_voiced_frames=1,
         acknowledge_wake=None,
     ):
         if not 0 < silence_frames <= max_frames:
@@ -66,6 +71,8 @@ class VoicePipeline:
         self.heard = False
         self.diagnostics = diagnostics
         self.onset_frames = onset_frames or silence_frames
+        self.min_voiced_frames = min_voiced_frames
+        self.voiced_frames = 0
         self.recover = recover
         self.acknowledge_wake = acknowledge_wake
         self.last_speech = None
@@ -84,6 +91,8 @@ class VoicePipeline:
                 State.TRANSCRIBING: 'Processing audio.',
                 State.THINKING: 'Preparing a reply.',
                 State.SPEAKING: 'Preparing or playing speech.',
+                State.HAPPY: 'Positive expression.',
+                State.SAD: 'Supportive expression.',
                 State.ENDING: 'Conversation ended.',
                 State.ERROR: 'Could not complete the turn.',
             }
@@ -126,19 +135,21 @@ class VoicePipeline:
         finally:
             self.set_state(State.IDLE)
 
-    def reset_capture(self, *, keep_ambient=False):
+    def reset_capture(self, *, keep_ambient=False, to_idle=True):
         self.frames.clear()
         self.quiet = 0
         self.heard = False
         self.followup_until = None
         self.last_speech = None
+        self.voiced_frames = 0
         if hasattr(self.vad, 'reset') and not (
             keep_ambient and isinstance(self.vad, AdaptiveEnergyVAD)
         ):
             self.vad.reset()
         if hasattr(self.wake, 'reset'):
             self.wake.reset()
-        self.set_state(State.IDLE)
+        if to_idle:
+            self.set_state(State.IDLE)
 
     def feed(self, frame: bytes) -> str | None:
         if len(frame) != 2560:
@@ -170,6 +181,7 @@ class VoicePipeline:
             return self.feed(frame)
         self.frames.append(frame)
         if self.vad(frame):
+            self.voiced_frames += 1
             self.last_speech = self.clock()
             if not self.heard:
                 self.emit(
@@ -192,13 +204,18 @@ class VoicePipeline:
 
     def _finish_turn(self) -> str | None:
         reopen = False
+        self.failure_stage = None
         try:
             text = self._transcribe()
             if not text:
                 return None
             self.emit('you', text)
+            normalized = normalize_command(text).lower().replace('’', "'")
+            expression = {"i'm happy": State.HAPPY, "i'm sad": State.SAD}.get(normalized)
+            if expression is not None:
+                self.set_state(expression)
             answer = self._reply(text)
-            reopen = normalize_command(text).lower() not in (
+            reopen = normalized not in (
                 'stop moving',
                 'goodbye',
                 'bye',
@@ -206,13 +223,14 @@ class VoicePipeline:
                 'good night',
                 'end conversation',
             )
-            if not reopen and self.diagnostics is not None:
+            if not reopen:
                 self.set_state(State.ENDING)
             return answer
-        except (RuntimeError, OSError, ValueError) as exc:
+        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, wave.Error) as exc:
             if not self.recover:
                 raise
-            self.emit('error', f'{self.state.value.capitalize()} failed ({type(exc).__name__}).')
+            stage = self.failure_stage or self.state.value.capitalize()
+            self.emit('error', f'{stage} failed ({type(exc).__name__}). Try the wake word again.')
             self.set_state(State.ERROR)
             return None
         finally:
@@ -221,6 +239,9 @@ class VoicePipeline:
     def _transcribe(self) -> str:
         if not self.heard:
             self.emit('no speech', 'No speech heard. Try the wake word again.')
+            return ''
+        if self.voiced_frames < self.min_voiced_frames:
+            self.emit('no speech', 'Only a brief sound was detected. Try the wake word again.')
             return ''
         started = self.clock()
         if self.last_speech is not None:
@@ -254,18 +275,21 @@ class VoicePipeline:
             if self.diagnostics is not None and hasattr(self.tts, 'synthesize'):
                 from rover.audio.tts import play_wav
 
+                self.failure_stage = 'Speech synthesis'
                 wav = self.tts.synthesize(chunk)
                 self._timing('Speech synthesis', speak_started)
                 playback_start = self.clock()
 
                 def submitted():
-                    self._timing('Playback startup (first buffer submitted)', playback_start)
+                    self._timing('Playback startup (before first device write)', playback_start)
                     if not spoke and self.last_speech is not None:
-                        self._timing('Last voiced frame to first output buffer', self.last_speech)
+                        self._timing('Last voiced frame to first device write', self.last_speech)
 
+                self.failure_stage = 'Speaker playback'
                 play_wav(wav, on_start=submitted)
             else:
                 self.tts.speak(chunk)
+            self.failure_stage = None
             spoke = True
 
         answer = (
@@ -282,7 +306,7 @@ class VoicePipeline:
 
     def _after_turn(self, reopen: bool) -> None:
         following = bool(reopen and self.followup_seconds)
-        self.reset_capture(keep_ambient=following)
+        self.reset_capture(keep_ambient=following, to_idle=not following)
         if following:
             self.followup_until = self.clock() + self.followup_seconds
             self.emit('follow-up', f'Listening for {self.followup_seconds:g} seconds.')

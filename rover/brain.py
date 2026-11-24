@@ -246,7 +246,7 @@ class Brain:
                 return 'I need a recognized user to access personal memory.'
             if action == 'save':
                 self.memory.remember(key, value, self.user_id)
-                return 'Remembered.'
+                return "Got it. I'll remember that."
             if action == 'forget':
                 self.memory.forget(key, self.user_id)
                 return 'Forgotten.'
@@ -364,4 +364,4 @@ class Brain:
             self._greeting(name),
             self.config.local_time(self.clock()),
         )
-        return 'My language model is unavailable. ' + reply if unavailable else reply
+        return 'Online replies are unavailable right now. ' + reply if unavailable else reply

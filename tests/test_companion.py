@@ -53,5 +53,5 @@ def test_safety():
 def test_personality():
     m = Memory()
     c = Companion(m)
-    assert c.command('personality playful') == 'Personality updated.'
+    assert c.command('personality playful') == "Alright, I'll be a little more playful from now on."
     assert m.values['_personality'] == 'playful'

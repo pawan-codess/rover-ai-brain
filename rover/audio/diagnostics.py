@@ -1,6 +1,7 @@
 """Console-only diagnostics for the existing voice state machine."""
 
 import json
+import os
 
 
 class VoiceDiagnostics:
@@ -8,6 +9,9 @@ class VoiceDiagnostics:
         self.verbose = verbose
 
     def __call__(self, event: str, message: str, **details) -> None:
+        key = os.getenv('GEMINI_API_KEY')
+        if key:
+            message = message.replace(key, '[redacted]')
         text = ''.join(char if char.isprintable() else ' ' for char in message)
         suffix = f' {json.dumps(details)}' if self.verbose and details else ''
         print(f'[{event.upper()}] {text}{suffix}', flush=True)

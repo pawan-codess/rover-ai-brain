@@ -122,3 +122,70 @@ def test_followup_without_wake_and_timeout():
     now[0] = 8
     pipeline.feed(QUIET)
     assert pipeline.state == State.IDLE
+
+
+def test_mock_diagnostics_and_followup_start_after_playback(monkeypatch):
+    now = [0.0]
+    events = []
+
+    class MockSTT:
+        def transcribe(self, pcm):
+            assert LOUD in pcm
+            return 'hello'
+
+    class MockTTS:
+        def synthesize(self, text):
+            now[0] += 0.1
+            return b'not a real wav'
+
+    def playback(data, *, on_start):
+        now[0] += 0.05
+        on_start()
+        now[0] += 2
+
+    monkeypatch.setattr('rover.audio.tts.play_wav', playback)
+    p = VoicePipeline(
+        Brain(),
+        MockSTT(),
+        MockTTS(),
+        lambda f: f == LOUD,
+        silence_frames=2,
+        onset_frames=38,
+        clock=lambda: now[0],
+        diagnostics=lambda event, message, **details: events.append((event, message)),
+    )
+    p.feed(LOUD)
+    for _ in range(12):
+        p.feed(QUIET)
+    assert p.state == State.LISTENING
+    p.feed(LOUD)
+    for _ in range(2):
+        now[0] += 0.08
+        p.feed(QUIET)
+    assert ('wake', 'Wake word detected.') in events
+    assert ('you', 'hello') in events
+    assert ('rover', 'reply: hello') in events
+    assert ('timing', 'Endpoint after last voiced frame: 160 ms') in events
+    assert ('timing', 'Last voiced frame to first device write: 310 ms') in events
+    assert p.followup_until == pytest.approx(now[0] + 8)
+
+
+def test_mock_empty_transcription_reports_and_recovers():
+    class EmptySTT:
+        def transcribe(self, pcm):
+            return ' '
+
+    events = []
+    p = VoicePipeline(
+        Brain(),
+        EmptySTT(),
+        TTS(),
+        lambda f: f == LOUD,
+        silence_frames=1,
+        diagnostics=lambda event, *_a, **_kw: events.append(event),
+    )
+    for frame in (LOUD, LOUD, QUIET):
+        p.feed(frame)
+    assert 'no transcript' in events
+    assert not p.tts.spoken
+    assert p.state == State.IDLE

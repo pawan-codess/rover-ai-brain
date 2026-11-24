@@ -116,7 +116,11 @@ class Companion:
         match = re.fullmatch(r'personality (friendly|concise|playful)', lower)
         if match:
             self.memory.remember('_personality', match[1])
-            return 'Personality updated.'
+            return {
+                'friendly': "Sure. I'll keep things warm and easygoing.",
+                'concise': "Sure. I'll keep it brief.",
+                'playful': "Alright, I'll be a little more playful from now on.",
+            }[match[1]]
         return None
 
     def _motion(self, lower: str) -> str | None:

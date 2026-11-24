@@ -12,7 +12,7 @@ from rover.audio.diagnostics import VoiceDiagnostics
 from rover.audio.pipeline import VoicePipeline
 from rover.audio.stt import VoskSTT, WhisperSTT
 from rover.audio.tts import EspeakTTS, PiperTTS
-from rover.audio.vad import SileroVAD
+from rover.audio.vad import AdaptiveEnergyVAD, SileroVAD
 from rover.audio.wake import OpenWake
 from rover.config import Config
 from rover.providers import add_provider_options
@@ -51,6 +51,8 @@ def _parser(config: Config) -> argparse.ArgumentParser:
     parser.add_argument('--wake-threshold', type=float, default=0.5)
     parser.add_argument('--endpoint-ms', type=int, choices=range(320, 1601, 80), default=800)
     parser.add_argument('--speech-start-seconds', type=float, default=3)
+    parser.add_argument('--min-speech-ms', type=int, choices=range(80, 481, 80), default=80)
+    parser.add_argument('--vad-threshold', type=int, default=500)
     parser.add_argument('--followup-seconds', type=float, default=config.followup_seconds)
     parser.add_argument('--verbose', action='store_true')
     parser.add_argument('--wake-beep', action='store_true')
@@ -124,7 +126,7 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
         if args.piper_model
         else EspeakTTS(args.espeak, args.espeak_voice, args.espeak_rate)
     )
-    vad = SileroVAD() if args.silero else None
+    vad = SileroVAD() if args.silero else AdaptiveEnergyVAD(args.vad_threshold)
     diagnostics('loading', 'Wake model')
     brain = Brain(memory, provider, config=config)
     brain.diagnostics = diagnostics
@@ -141,6 +143,7 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
         onset_frames=round(args.speech_start_seconds / 0.08),
         diagnostics=diagnostics,
         recover=True,
+        min_voiced_frames=args.min_speech_ms // 80,
     )
 
 

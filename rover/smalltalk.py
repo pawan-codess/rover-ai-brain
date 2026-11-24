@@ -5,7 +5,8 @@ import re
 PATTERNS = [
     (r'hello|hi|hey|hi there|yo', '{greeting}'),
     (r'good (morning|afternoon|evening|night)', 'Good {0}{suffix}!'),
-    (r'are you happy', 'I’m happy to keep you company.'),
+    (r'are you happy', 'I’m here to keep you company.'),
+    (r'i[’\']m happy', 'That sounds like a good moment.'),
     (r'how are you(?: doing)?|what[’\']s up|how[’\']s it going', 'Doing well. How about you?'),
     (r'who are you', 'I am {name}, your tabletop companion.'),
     (r'what can you do(?: for me)?', 'I can remember facts, set reminders, and tell you the time.'),

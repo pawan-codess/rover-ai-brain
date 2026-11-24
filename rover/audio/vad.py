@@ -37,6 +37,7 @@ class AdaptiveEnergyVAD:
         self.base = base_threshold
         self.samples = deque(maxlen=6)
         self.threshold = self.base
+        self.noise_floor = None
 
     def observe_ambient(self, frame: bytes) -> None:
         rms = math.sqrt(_square_sum(frame) / (len(frame) // 2))
@@ -45,6 +46,7 @@ class AdaptiveEnergyVAD:
             self.samples.append(rms)
         if len(self.samples) == self.samples.maxlen:
             levels = sorted(self.samples)
+            self.noise_floor = round(levels[2])
             self.threshold = max(self.base, min(3000, round(3 * levels[2])))
 
     def __call__(self, frame: bytes) -> bool:
@@ -52,6 +54,7 @@ class AdaptiveEnergyVAD:
 
     def reset(self) -> None:
         self.samples.clear()
+        self.noise_floor = None
         self.threshold = self.base
 
 

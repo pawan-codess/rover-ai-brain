@@ -51,9 +51,14 @@ def test_joke_rotation(brain, preset):
 
 
 def test_laptop_reported_phrases(brain):
-    assert brain.respond('Can you remember person named Dina is goated?') == 'Remembered.'
+    assert (
+        brain.respond('Can you remember person named Dina is goated?')
+        == "Got it. I'll remember that."
+    )
     assert 'Dina is goated' in brain.respond('What do you remember about me?')
-    assert brain.respond('Remember that my favourite food is momo.') == 'Remembered.'
+    assert (
+        brain.respond('Remember that my favourite food is momo.') == "Got it. I'll remember that."
+    )
     assert brain.respond('What’s my favourite food?') == 'momo'
     assert 'keep you company' in brain.respond('Are you happy?')
     assert 'set reminders' in brain.respond('What can you do for me?')
