@@ -1,0 +1,2 @@
+piper-tts
+silero-vad[onnx-cpu]

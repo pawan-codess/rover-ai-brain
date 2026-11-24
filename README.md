@@ -23,3 +23,6 @@ Text reminders are polled every 250 ms while waiting for input. Voice reminders 
 
 ## Verification and documentation
 Run `python verify_models.py` for real eSpeak generation and offline command timing. Optional `--vosk-model PATH --speech-wav FILE`, `--wake-model MODEL --wake-wav FILE --negative-wav FILE`, `--local-port 8080` and explicit `--cloud` exercise actual backends when installed. Use only consented audio and review outputs manually; a successful call does not prove accuracy. See docs/architecture-decisions.md, docs/security-review.md, docs/benchmark-results.md and docs/viva-guide.md.
+
+## Experimental neural voice and reviewer demo
+Install requirements-neural.txt in a compatible environment, download a licensed Piper voice with its JSON configuration, and use voice_cli.py --vosk-model PATH --piper-model VOICE.onnx --silero. Piper and Silero adapters are optional and not yet live-tested. Start the offline browser demo with python demo.py and open http://127.0.0.1:8765. Demo memory is temporary, and browser speech is not Piper. Natural memory phrases include 'Remember my name is Alex' and 'What is my name?'. Offline lexical retrieval matches saved keys; no stored facts are automatically sent to cloud providers.
