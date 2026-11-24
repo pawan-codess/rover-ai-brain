@@ -12,6 +12,7 @@ class Companion:
         self.memory = memory
         self.controller = controller
         self.clock = clock
+        self.user_id = 'default'
         self.config = config if config is not None else Config.from_env()
         with memory.db:
             memory.db.execute('CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL NOT NULL, label TEXT NOT NULL)')
@@ -19,12 +20,17 @@ class Companion:
             columns = {column[1] for column in memory.db.execute('PRAGMA table_info(reminders)')}
             if 'repeat' not in columns:
                 memory.db.execute('ALTER TABLE reminders ADD COLUMN repeat TEXT')
+            if 'user_id' not in columns:
+                memory.db.execute("ALTER TABLE reminders ADD COLUMN user_id TEXT NOT NULL DEFAULT 'default'")
+            memory.db.execute('CREATE INDEX IF NOT EXISTS reminders_user_due ON reminders(user_id,due,id)')
 
     def save_reminder(self, reminder):
+        if self.user_id is None:
+            return 'I need a recognized user to save a reminder.'
         with self.memory.db:
             cursor = self.memory.db.execute(
-                'INSERT INTO reminders (due,label,repeat) VALUES (?,?,?)',
-                (reminder.due, reminder.label, 'daily' if reminder.daily else None),
+                'INSERT INTO reminders (due,label,repeat,user_id) VALUES (?,?,?,?)',
+                (reminder.due, reminder.label, 'daily' if reminder.daily else None, self.user_id),
             )
         return f'Reminder {cursor.lastrowid} saved.'
 
@@ -37,12 +43,12 @@ class Companion:
         if reminder is not None:
             return self.save_reminder(reminder)
         if lower == 'list reminders':
-            rows = self.memory.db.execute('SELECT id,due,label,repeat FROM reminders ORDER BY due,id').fetchall()
+            rows = self.memory.db.execute('SELECT id,due,label,repeat FROM reminders WHERE user_id=? ORDER BY due,id', (self.user_id,)).fetchall()
             return '\n'.join(f'{i}: {label} ({self.config.format_time(due)})' + (' daily' if repeat == 'daily' else '') for i,due,label,repeat in rows) or 'No reminders.'
         match = re.fullmatch(r'cancel reminder (\d{1,9})', lower)
         if match:
             with self.memory.db:
-                count = self.memory.db.execute('DELETE FROM reminders WHERE id=?', (int(match[1]),)).rowcount
+                count = self.memory.db.execute('DELETE FROM reminders WHERE id=? AND user_id=?', (int(match[1]), self.user_id)).rowcount
             return 'Reminder cancelled.' if count else 'Reminder not found.'
         if lower.startswith('call yourself '):
             name = text[len('call yourself '):].strip()
@@ -73,19 +79,19 @@ class Companion:
         return None
 
     def due(self):
-        return self.memory.db.execute('SELECT id,label FROM reminders WHERE due<=? ORDER BY due,id', (self.clock(),)).fetchall()
+        return self.memory.db.execute('SELECT id,label FROM reminders WHERE user_id=? AND due<=? ORDER BY due,id', (self.user_id, self.clock())).fetchall()
 
     def acknowledge(self, reminder_id):
         now = self.clock()
         with self.memory.db:
             row = self.memory.db.execute(
-                'SELECT due,repeat FROM reminders WHERE id=? AND due<=?', (reminder_id, now)
+                'SELECT due,repeat FROM reminders WHERE id=? AND user_id=? AND due<=?', (reminder_id, self.user_id, now)
             ).fetchone()
             if row is None:
                 return
             due, repeat = row
             if repeat == 'daily':
                 next_due = due + (math.floor((now - due) / 86400) + 1) * 86400
-                self.memory.db.execute('UPDATE reminders SET due=? WHERE id=? AND due=?', (next_due, reminder_id, due))
+                self.memory.db.execute('UPDATE reminders SET due=? WHERE id=? AND user_id=? AND due=?', (next_due, reminder_id, self.user_id, due))
             else:
-                self.memory.db.execute('DELETE FROM reminders WHERE id=? AND due=?', (reminder_id, due))
+                self.memory.db.execute('DELETE FROM reminders WHERE id=? AND user_id=? AND due=?', (reminder_id, self.user_id, due))

@@ -18,3 +18,19 @@ def test_reminder_followups():
         assert 'saved' not in brain.respond('Make it 10 minutes.')
     finally:
         memory.close()
+
+
+def test_reminders_are_visible_only_to_their_owner():
+    memory = Memory(':memory:')
+    try:
+        brain = Brain(memory, clock=lambda: 1000)
+        brain.respond('Remind me in 1 minute to study.')
+        brain.set_user('alex')
+        assert brain.respond('List reminders.') == 'No reminders.'
+        assert brain.respond('Cancel reminder 1.') == 'Reminder not found.'
+        brain.set_user(None)
+        assert 'recognized user' in brain.respond('Remind me in 1 minute to study.')
+        brain.set_user('default')
+        assert 'study' in brain.respond('List reminders.')
+    finally:
+        memory.close()

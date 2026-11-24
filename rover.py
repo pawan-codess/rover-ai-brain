@@ -122,10 +122,11 @@ class Brain:
         self.set_user('default')
 
     def set_user(self, user_id):
-        if user_id is not None and not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', user_id):
+        if user_id is not None and (not isinstance(user_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', user_id)):
             raise ValueError('Invalid user identifier.')
         if getattr(self, 'user_id', object()) != user_id:
             self.user_id = user_id
+            self.companion.user_id = user_id
             self.reminder_context = None
             self.history = self.memory.conversation(user_id, min(self.config.history_turns, self.config.history_retention)) if user_id and self.config.history_retention else []
 
@@ -236,11 +237,11 @@ class Brain:
             action, key, value = intent
             if key.startswith('_'):
                 return 'That key is reserved for robot settings.'
+            if action == 'save' and not safe_fact(key, value):
+                return 'Please choose a short fact without credentials or secrets.'
             if self.user_id is None:
                 return 'I need a recognized user to access personal memory.'
             if action == 'save':
-                if not safe_fact(key, value):
-                    return 'Please choose a short fact without credentials or secrets.'
                 self.memory.remember(key, value, self.user_id)
                 return 'Remembered.'
             if action == 'forget':
