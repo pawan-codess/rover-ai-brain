@@ -81,7 +81,7 @@ TEXT_HELP = """Talk to the companion or try:
   Remind me to study. | Make it 10 minutes. | Every day at 8 am remind me to stretch.
   List reminders | Cancel reminder 1
   Call yourself Milo | Personality playful | Style Use short rhymes | Style reset
-  Clear history | Forget our conversation
+  Show history | Clear history | Forget our conversation
   Look left | Look right | Look center | Stop moving (requires an independent controller)
   Quit or exit
 Time, memory, reminders, and small talk work offline."""

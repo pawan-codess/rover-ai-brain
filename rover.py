@@ -33,11 +33,14 @@ class Memory:
                 self.db.execute("INSERT OR IGNORE INTO memory VALUES ('_fact_migration','1')")
 
     def conversation(self, user_id, turns):
+        return [(role, text) for _, role, text in self.recent_conversation(user_id, turns)]
+
+    def recent_conversation(self, user_id, turns):
         rows = self.db.execute(
-            'SELECT role,text FROM conversation WHERE user_id=? ORDER BY id DESC LIMIT ?',
+            'SELECT ts,role,text FROM conversation WHERE user_id=? ORDER BY id DESC LIMIT ?',
             (user_id, 2 * turns),
         ).fetchall()
-        return list(reversed(rows))
+        return reversed(rows)
 
     def append_turn(self, user_id, timestamp, text, answer, retention):
         with self.db:
@@ -157,7 +160,16 @@ class Brain:
         text = text.strip()
         if len(text) > 2000 or not text:
             return self._answer(text)
-        if normalize_command(text).lower() in ('clear history', 'forget our conversation'):
+        command = normalize_command(text).lower()
+        if command == 'show history':
+            if not self.config.history_retention or self.user_id is None:
+                return 'No stored conversation is available for this session.'
+            rows = self.memory.recent_conversation(self.user_id, min(3, self.config.history_turns))
+            return '\n'.join(
+                f'{self.config.format_time(timestamp)} {"You" if role == "user" else self.name}: {value[:180]}'
+                for timestamp, role, value in rows
+            ) or 'No stored conversation.'
+        if command in ('clear history', 'forget our conversation'):
             if self.user_id is not None:
                 self.memory.clear_conversation(self.user_id)
             self.history.clear()
