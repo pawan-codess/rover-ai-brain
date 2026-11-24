@@ -10,7 +10,7 @@ Use Python 3.11. The tested x86-64 Linux voice installation resolved `openwakewo
 | Piper | `requirements-piper.txt` | `--piper` |
 | Desktop Silero with PyTorch | `requirements-desktop-vad.txt` | `--desktop-vad` |
 
-Use `python install.py --voice --wake-assets` for an explicit wake asset download. For Piper and Whisper use local model files. The Whisper model directory must contain `model.bin`, `config.json`, and `tokenizer.json`. The optional Piper and Whisper packages installed with a clean `pip check` on x86-64 Python 3.11. Live synthesis and recognition still require weights. The desktop Silero dependency resolves to PyTorch even with ONNX enabled. Use an appropriate CPU build for your desktop.
+Use `python install.py --voice --wake-assets` for an explicit wake asset download. For Piper and Whisper use local model files. The Whisper model directory must contain `model.bin`, `config.json`, and `tokenizer.json`. The optional Piper and Whisper packages installed with a clean `pip check` on x86-64 Python 3.11. Live synthesis and recognition still require weights. The desktop Silero dependency resolves to PyTorch even with ONNX enabled. Use an appropriate CPU build for your desktop. The verified installation used torch and torchaudio 2.7.1+cpu from the PyTorch CPU wheel index.
 
 ```sh
 python verify_models.py
@@ -26,7 +26,7 @@ Live pytest checks use explicit environment variables. Set `ROVER_PIPER_MODEL` f
 
 ## Evidence and remaining checks
 
-Real eSpeak NG 1.52.0 synthesis generated a 54,512-byte WAV in 0.0153 s on Linux x86-64. The openWakeWord Hey Mycroft ONNX model matched three frames of the upstream positive sample and zero frames of the upstream Alexa negative sample. These are software smoke tests on recordings. The hardware simulator and provider mocks are separate tests. Vosk and Whisper weights could not be fetched through their original hosts here. Piper weights, the desktop Silero runtime, and a runnable llama.cpp model/server are still needed for inference tests. No Gemini request was made.
+Real eSpeak NG 1.52.0 synthesis generated a 54,512-byte WAV in 0.0153 s on Linux x86-64. The openWakeWord Hey Mycroft ONNX model matched three frames of the upstream positive sample and zero frames of the upstream Alexa negative sample. These are software smoke tests on recordings. The hardware simulator and provider mocks are separate tests. Vosk and Whisper weights could not be fetched through their original hosts here. The Piper voice download and the llama.cpp benchmark model download returned HTTP 403. Silero ran the actual packaged ONNX model on ten 80 ms silence frames with zero speech frames detected. Speech detection accuracy still needs recorded and live testing. No Gemini request was made.
 
 ## Laptop walkthrough
 

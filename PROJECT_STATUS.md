@@ -11,10 +11,12 @@ The conversational-brain-v2 branch includes the validated installer and HTTP int
 | 5. Teammate interfaces | Event queue, state callbacks, allowlisted requests and simulator | Connect teammates’ modules and verify hardware interlocks |
 | 6. Continuous conversation | Cloud cooldown, mock fallback and local streams, reminder follow-ups and mocked follow-up audio | Actual Gemini and llama.cpp inference, streaming latency and real device checks |
 | 7. Personality, name and voice | Persisted name, preset and model tone instructions; validated eSpeak settings | Listen to voice settings on target speakers |
-| 8. Audio and Whisper | Adaptive VAD, CPU INT8 Whisper adapter, split profiles and mocked capture errors | Live Vosk, Whisper, Piper and Silero; accent quality and physical audio |
+| 8. Audio and Whisper | Adaptive VAD, CPU INT8 Whisper adapter, split profiles and mocked capture errors | Live Vosk, Whisper and Piper; Silero speech data, accent quality and physical audio |
 | 9. CLI | Serialized prompts, EOF, background reminders and help | Manual Windows terminal redraw and active typing |
 | 10. Benchmark | WAV parser, pipeline timings, memory and JSON evidence labels | Repeat with real STT, local LLM and a loaded Raspberry Pi |
 
 Linux x86-64 Python 3.11 verification includes real eSpeak NG synthesis, actual openWakeWord inference on upstream recorded samples, deterministic and mock tests, browser HTTP integration, and a controller simulation. See [model validation](docs/model-validation.md) and [benchmarks](docs/benchmark-results.md). Hardware verification and Pi performance remain open.
 
-Final local feature suite with eSpeak and wake assets: `63 passed, 4 skipped in 1.47s`. Skips were Piper, Silero, Vosk and Whisper inference.
+Local feature suite with eSpeak, openWakeWord and Silero enabled skipped Piper, Vosk and Whisper inference. Silero emitted an upstream importlib.resources deprecation warning.
+
+`python -m pytest -q` on Linux/Python 3.11.17 with those assets: `64 passed, 3 skipped, 1 warning in 2.71s`.

@@ -15,6 +15,7 @@ class Companion:
         self.user_id = 'default'
         self.config = config if config is not None else Config.from_env()
         with memory.db:
+            memory.db.execute('BEGIN IMMEDIATE')
             memory.db.execute('CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL NOT NULL, label TEXT NOT NULL)')
 
             columns = {column[1] for column in memory.db.execute('PRAGMA table_info(reminders)')}
