@@ -26,3 +26,6 @@ Run `python verify_models.py` for real eSpeak generation and offline command tim
 
 ## Experimental neural voice and reviewer demo
 Install requirements-neural.txt in a compatible environment, download a licensed Piper voice with its JSON configuration, and use voice_cli.py --vosk-model PATH --piper-model VOICE.onnx --silero. Piper and Silero adapters are optional and not yet live-tested. Start the offline browser demo with python demo.py and open http://127.0.0.1:8765. Demo memory is temporary, and browser speech is not Piper. Natural memory phrases include 'Remember my name is Alex' and 'What is my name?'. Offline lexical retrieval matches saved keys; no stored facts are automatically sent to cloud providers.
+
+## Automated installation
+Run `python install.py` for core tests and demo, or `python install.py --neural --wake-assets` for optional audio packages. See [model validation](docs/model-validation.md) for live test configuration. Model files and OS audio dependencies remain separate prerequisites.
