@@ -12,7 +12,7 @@ def test_persistent_identity(tmp_path):
     memory = Memory(path)
     try:
         brain = Brain(memory)
-        assert brain.respond('Who are you?') == 'I am Milo, your tabletop companion.'
+        assert brain.respond('Who are you?') == 'I’m Milo, your desk companion.'
         assert brain.respond('Hi') == 'Hey! Happy to see you.'
         assert memory.recall('_style') == 'Use short rhymes'
         brain.respond('Personality concise')

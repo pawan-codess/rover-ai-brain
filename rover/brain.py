@@ -259,6 +259,8 @@ class Brain:
             if self.companion.last_reminder_id is not None:
                 self.reminder_context = (normalized, self.companion.last_reminder_id, self.clock())
             return command
+        if lower in ('who are you', 'what are you'):
+            return f'I’m {self.name}, your desk companion.'
         if lower in ('time', 'what time is it', 'what time is it?'):
             when = self.config.local_time(self.clock()).replace(second=0)
             return f'It is {spoken_time(when)}.'
@@ -296,7 +298,7 @@ class Brain:
         if isinstance(self.provider, FallbackProvider):
             cloud_answer = self.provider.cloud_reply(history, speak)
             if cloud_answer:
-                self.last_response_backend = 'gemini'
+                self.last_response_backend = self.provider.last_backend
                 return cloud_answer
             local = self.provider.local
             if local is None:
@@ -356,12 +358,12 @@ class Brain:
         if facts:
             return self._describe_facts(facts)
         name = self.memory.recall('name', self.user_id) if self.user_id else None
-        reply = self.smalltalk.reply(
+        return self.smalltalk.reply(
             normalize_command(text).lower(),
             self.personality,
             self.name,
             name,
             self._greeting(name),
             self.config.local_time(self.clock()),
+            unavailable=unavailable,
         )
-        return 'Online replies are unavailable right now. ' + reply if unavailable else reply

@@ -151,6 +151,8 @@ def _provider_names(provider) -> str:
     names = []
     if provider and provider.cloud:
         names.append(f'Gemini ({provider.cloud.model})')
+        if provider.secondary:
+            names.append(f'Gemini ({provider.secondary.cloud.model})')
     if provider and provider.local:
         names.append('llama.cpp')
     return ' → '.join([*names, 'offline rules'])

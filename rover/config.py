@@ -13,7 +13,7 @@ class Config:
     history_turns: int = 6
     history_retention: int = 100
     followup_seconds: float = 8
-    cloud_timeout: float = 6
+    cloud_timeout: float = 4.8
     local_timeout: float = 8
 
     def __post_init__(self):
@@ -38,7 +38,7 @@ class Config:
             turns = int(os.getenv('ROVER_HISTORY_TURNS', '6'))
             retention = int(os.getenv('ROVER_HISTORY_RETENTION', '100'))
             followup = float(os.getenv('ROVER_FOLLOWUP_SECONDS', '8'))
-            cloud_timeout = float(os.getenv('ROVER_CLOUD_TIMEOUT', '6'))
+            cloud_timeout = float(os.getenv('ROVER_CLOUD_TIMEOUT', '4.8'))
             local_timeout = float(os.getenv('ROVER_LOCAL_TIMEOUT', '8'))
         except ValueError as exc:
             raise ValueError(

@@ -90,3 +90,102 @@ def test_gemini_request_keeps_context_and_uses_visible_reply(monkeypatch):
         ('user', 'When was he born?'),
     ]
     assert provider.reply(turns) == 'March 14, 1879.'
+
+
+def _mock_stream(body):
+    from io import BytesIO
+
+    return BytesIO(
+        b'data: '
+        + json.dumps(
+            {
+                'candidates': [{'content': {'parts': [{'text': body}]}, 'finishReason': 'STOP'}],
+            }
+        ).encode()
+        + b'\n'
+    )
+
+
+def test_mock_503_is_retried_once_with_same_question(monkeypatch):
+    from urllib.error import HTTPError
+
+    from rover.providers import Gemini
+
+    tried, delays = [], []
+
+    def open_mock(request, timeout):
+        tried.append((json.loads(request.data), timeout))
+        if len(tried) == 1:
+            raise HTTPError(request.full_url, 503, 'busy', {}, None)
+        return _mock_stream('Here is the answer.')
+
+    monkeypatch.setattr('urllib.request.urlopen', open_mock)
+    monkeypatch.setattr('rover.providers.time.sleep', delays.append)
+    provider = FallbackProvider(Gemini('test-key', 'gemini-3.1-flash-lite'))
+    spoken = []
+    assert provider.cloud_reply([('user', 'Original question')], spoken.append)
+    assert spoken == ['Here is the answer.']
+    assert delays == [0.2]
+    assert len(tried) == 2
+    assert tried[0][0] == tried[1][0]
+    assert tried[1][0]['contents'][-1]['parts'] == [{'text': 'Original question'}]
+
+
+def test_mock_secondary_receives_original_question_and_context(monkeypatch):
+    from urllib.error import HTTPError
+
+    from rover.providers import Gemini
+
+    requests = []
+
+    def open_mock(request, timeout):
+        requests.append((request.full_url, json.loads(request.data)))
+        if 'flash-lite' in request.full_url:
+            raise HTTPError(request.full_url, 503, 'busy', {'Retry-After': '10'}, None)
+        return _mock_stream('A different model answered.')
+
+    monkeypatch.setattr('urllib.request.urlopen', open_mock)
+    provider = FallbackProvider(
+        Gemini('test-key', 'gemini-3.1-flash-lite', retry_503=False),
+        secondary=Gemini('test-key', 'gemini-3.6-flash', retry_503=False),
+    )
+    memory = Memory(':memory:')
+    try:
+        brain = Brain(memory, provider)
+        brain.respond('My favorite food is momo')
+        assert brain.respond_voice('Can you explain my favorite food?', lambda _: None) == (
+            'A different model answered.'
+        )
+        assert brain.last_response_backend == 'gemini secondary'
+    finally:
+        memory.close()
+    assert len(requests) == 2
+    before, after = (payload for _, payload in requests)
+    assert before['contents'] == after['contents']
+    assert after['contents'][-1]['parts'] == [{'text': 'Can you explain my favorite food?'}]
+    assert before['systemInstruction'] == after['systemInstruction']
+    assert 'momo' in after['systemInstruction']['parts'][0]['text']
+
+
+def test_mock_timeout_cooldown_skips_cloud_and_keeps_local_question():
+    calls = []
+    now = [0.0]
+
+    class Cloud:
+        def reply(self, history):
+            calls.append('cloud')
+            raise TimeoutError()
+
+    class Local:
+        def reply(self, history):
+            calls.append(history[-1])
+            return 'Local answer.'
+
+    provider = FallbackProvider(Cloud(), Local(), clock=lambda: now[0])
+    assert provider.reply([('user', 'first')]) == 'Local answer.'
+    assert provider.reply([('user', 'second')]) == 'Local answer.'
+    assert calls == ['cloud', ('user', 'first'), ('user', 'second')]
+    now[0] = 15
+    assert provider.reply([('user', 'third')]) == 'Local answer.'
+    assert calls[-2:] == ['cloud', ('user', 'third')]
+    assert provider.retry_at == 45

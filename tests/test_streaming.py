@@ -81,3 +81,62 @@ def test_mock_gemini_failure_before_audio_reports_offline_fallback(monkeypatch):
         assert ('fallback', 'Using offline replies.') in events
     finally:
         memory.close()
+
+
+def test_mock_network_reads_while_playback_is_still_active():
+    from threading import Event, get_ident
+
+    from rover.providers import timed_stream
+
+    playing = Event()
+    second_read = Event()
+    owner = get_ident()
+    played = []
+
+    def deltas():
+        assert get_ident() != owner
+        yield 'First sentence.'
+        if not playing.wait(1):
+            raise TimeoutError('Playback did not start.')
+        second_read.set()
+        yield ' Second sentence.'
+
+    def speak(phrase):
+        assert get_ident() == owner
+        if not played:
+            playing.set()
+            assert second_read.wait(1), 'Network reads stalled during playback'
+        played.append(phrase)
+
+    assert timed_stream(deltas(), speak, 'mock') == 'First sentence. Second sentence.'
+    assert played == ['First sentence.', 'Second sentence.']
+
+
+def test_mock_first_phrase_deadline_does_not_wait_for_socket(monkeypatch):
+    import time
+    from threading import Event
+
+    from rover.providers import FallbackProvider, Gemini
+
+    opened = Event()
+    release = Event()
+    completed = Event()
+
+    def open_mock(*args, **kwargs):
+        opened.set()
+        release.wait(2)
+        completed.set()
+        return io.BytesIO(b'data: invalid\n')
+
+    monkeypatch.setattr('urllib.request.urlopen', open_mock)
+    provider = FallbackProvider(Gemini('test-key', 'gemini-3.1-flash-lite', timeout=0.08))
+    try:
+        started = time.monotonic()
+        assert provider.cloud_reply([('user', 'question')], lambda _: None) is None
+        assert time.monotonic() - started < 1
+        assert opened.wait(1)
+        assert not completed.is_set()
+        assert provider.retry_at > time.monotonic()
+    finally:
+        release.set()
+    assert completed.wait(1)

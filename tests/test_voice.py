@@ -221,3 +221,26 @@ def test_mock_noisy_room_allows_short_pause_and_trims_trailing_silence():
         assert p.feed(ambient) is None
     assert p.feed(ambient) == 'reply: hello'
     assert heard == [quiet_speech + ambient * 5 + quiet_speech + ambient * 2]
+
+
+@pytest.mark.parametrize(('silence_frames', 'ends_before_resume'), [(8, True), (10, False)])
+def test_synthetic_endpoint_tradeoff_at_720ms_pause(silence_frames, ends_before_resume):
+    p = VoicePipeline(
+        Brain(),
+        STT(),
+        TTS(),
+        lambda frame: frame == LOUD,
+        silence_frames=silence_frames,
+        followup_seconds=0,
+    )
+    p.feed(LOUD)
+    p.feed(LOUD)
+    for _ in range(9):
+        p.feed(QUIET)
+    assert bool(p.tts.spoken) is ends_before_resume
+    if not ends_before_resume:
+        assert p.state == State.LISTENING
+        p.feed(LOUD)
+        for _ in range(10):
+            p.feed(QUIET)
+        assert p.tts.spoken == ['reply: hello']
