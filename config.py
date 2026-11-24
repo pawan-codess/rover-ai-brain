@@ -9,12 +9,16 @@ class Config:
     utc_offset_minutes: int = 345
     db_path: str = 'rover.db'
     local_port: int = 8080
+    history_turns: int = 6
+    history_retention: int = 100
 
     def __post_init__(self):
         if not -720 <= self.utc_offset_minutes <= 840:
             raise ValueError('ROVER_UTC_OFFSET_MINUTES must be between -720 and 840.')
         if not 1 <= self.local_port <= 65535:
             raise ValueError('ROVER_LOCAL_PORT must be between 1 and 65535.')
+        if not 1 <= self.history_turns <= 20 or not 0 <= self.history_retention <= 500:
+            raise ValueError('History context must be 1–20 turns and retention 0–500 turns.')
         if not self.db_path.strip():
             raise ValueError('ROVER_DB must contain a database path.')
 
@@ -23,9 +27,11 @@ class Config:
         try:
             offset = int(os.getenv('ROVER_UTC_OFFSET_MINUTES', '345'))
             port = int(os.getenv('ROVER_LOCAL_PORT', '8080'))
+            turns = int(os.getenv('ROVER_HISTORY_TURNS', '6'))
+            retention = int(os.getenv('ROVER_HISTORY_RETENTION', '100'))
         except ValueError as exc:
-            raise ValueError('ROVER_UTC_OFFSET_MINUTES and ROVER_LOCAL_PORT must be integers.') from exc
-        return cls(offset, os.getenv('ROVER_DB', 'rover.db'), port)
+            raise ValueError('Timezone, port and history environment settings must be integers.') from exc
+        return cls(offset, os.getenv('ROVER_DB', 'rover.db'), port, turns, retention)
 
     @property
     def timezone(self):

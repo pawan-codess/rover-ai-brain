@@ -16,7 +16,34 @@ from memory_language import memory_intent, relevant_facts
 class Memory:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
+        self.db.execute('CREATE TABLE IF NOT EXISTS conversation ('
+                        'id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, ts REAL NOT NULL, '
+                        'role TEXT NOT NULL, text TEXT NOT NULL)')
+        self.db.execute('CREATE INDEX IF NOT EXISTS conversation_user ON conversation(user_id,id)')
         self.db.execute('CREATE TABLE IF NOT EXISTS memory (key TEXT PRIMARY KEY, value TEXT NOT NULL)')
+
+    def conversation(self, user_id, turns):
+        rows = self.db.execute(
+            'SELECT role,text FROM conversation WHERE user_id=? ORDER BY id DESC LIMIT ?',
+            (user_id, 2 * turns),
+        ).fetchall()
+        return list(reversed(rows))
+
+    def append_turn(self, user_id, timestamp, text, answer, retention):
+        with self.db:
+            self.db.executemany(
+                'INSERT INTO conversation (user_id,ts,role,text) VALUES (?,?,?,?)',
+                ((user_id, timestamp, 'user', text), (user_id, timestamp, 'model', answer)),
+            )
+            self.db.execute(
+                'DELETE FROM conversation WHERE user_id=? AND id <= ('
+                'SELECT id FROM conversation WHERE user_id=? ORDER BY id DESC LIMIT 1 OFFSET ?)',
+                (user_id, user_id, 2 * retention),
+            )
+
+    def clear_conversation(self, user_id):
+        with self.db:
+            self.db.execute('DELETE FROM conversation WHERE user_id=?', (user_id,))
 
     def remember(self, key, value):
         with self.db:
@@ -53,11 +80,39 @@ class Gemini:
 class Brain:
     def __init__(self, memory, provider=None, controller=None, *, config=None, clock=time.time):
         self.memory, self.provider = memory, provider
-        self.history = []
         self.companion = Companion(memory, controller, clock, config)
+        self.config = self.companion.config
+        self.clock = clock
+        self.set_user('default')
+
+    def set_user(self, user_id):
+        if user_id is not None and not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', user_id):
+            raise ValueError('Invalid user identifier.')
+        if getattr(self, 'user_id', object()) != user_id:
+            self.user_id = user_id
+            self.history = self.memory.conversation(user_id, min(self.config.history_turns, self.config.history_retention)) if user_id and self.config.history_retention else []
 
     def respond(self, text):
         text = text.strip()
+        if len(text) > 2000 or not text:
+            return self._answer(text)
+        if normalize_command(text).lower() in ('clear history', 'forget our conversation'):
+            if self.user_id is not None:
+                self.memory.clear_conversation(self.user_id)
+            self.history.clear()
+            return 'Conversation history cleared.'
+        answer = self._answer(text)
+        self._record_turn(text, answer)
+        return answer
+
+    def _record_turn(self, text, answer):
+        answer = answer[:2000]
+        self.history.extend([('user', text), ('model', answer)])
+        self.history = self.history[-2 * self.config.history_turns:]
+        if self.user_id is not None and self.config.history_retention:
+            self.memory.append_turn(self.user_id, self.clock(), text, answer, self.config.history_retention)
+
+    def _answer(self, text):
         if len(text) > 2000:
             return 'Please shorten your request.'
         normalized = normalize_command(text)
@@ -90,19 +145,16 @@ class Brain:
         facts = relevant_facts(self.memory.db, text)
         if facts and not self.provider:
             return 'I remember: ' + '; '.join(f'{key}: {value}' for key, value in facts)
-        self.history.append(('user', text))
         if self.provider:
             try:
                 if isinstance(self.provider, (Gemini, LocalLLM)):
                     style = self.memory.recall('_personality')
                     self.provider.personality = style if style in ('friendly', 'concise', 'playful') else 'friendly'
-                answer = validate_reply(self.provider.reply(self.history[-11:]))
+                answer = validate_reply(self.provider.reply(self.history[-2 * (self.config.history_turns - 1):] + [('user', text)] if self.config.history_turns > 1 else [('user', text)]))
             except (OSError, ValueError, KeyError, IndexError, TypeError):
                 answer = 'My language model is unavailable. Offline memory and time commands still work.'
         else:
             answer = 'I am ROVER in offline mode. Try time, remember color = blue, or recall color.'
-        self.history.append(('model', answer))
-        self.history = self.history[-12:]
         return answer
 
 
