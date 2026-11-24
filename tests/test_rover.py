@@ -6,7 +6,7 @@ from rover import Brain, Gemini, Memory
 def test_memory_persistence(tmp_path):
     path = tmp_path / 'memory.db'
     mem = Memory(path)
-    assert Brain(mem).respond('remember color = blue') == 'Remembered.'
+    assert Brain(mem).respond('remember color = blue') == "Got it. I'll remember that."
     mem.close()
     mem = Memory(path)
     brain = Brain(mem)

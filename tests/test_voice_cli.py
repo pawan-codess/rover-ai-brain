@@ -23,3 +23,34 @@ def test_audio_device_choices_apply_to_playback_and_capture(monkeypatch):
     assert not _select_devices(args)
     assert calls == [(2, 'input'), ('Speakers', 'output')]
     assert audio.default.device == (2, 'Speakers')
+
+
+def test_mock_voice_pipeline_uses_selected_model_and_sensitivity(monkeypatch):
+    from rover import Memory
+    from rover.config import Config
+    from rover.voice_cli import _parser, _pipeline
+
+    selected = []
+    monkeypatch.setattr('rover.voice_cli.WhisperSTT', lambda *args: None)
+    monkeypatch.setattr('rover.voice_cli.PiperTTS', lambda path: selected.append(path))
+    monkeypatch.setattr('rover.voice_cli.OpenWake', lambda *args: selected.append(args))
+    config = Config()
+    args = _parser(config).parse_args(
+        [
+            '--whisper-model',
+            'tiny.en',
+            '--piper-model',
+            'en_US-ryan-medium.onnx',
+            '--wake-threshold',
+            '0.65',
+            '--followup-seconds',
+            '12',
+        ]
+    )
+    memory = Memory(':memory:')
+    try:
+        pipeline = _pipeline(args, memory, None, config)
+        assert selected == ['en_US-ryan-medium.onnx', ('hey_jarvis', 0.65)]
+        assert pipeline.followup_seconds == 12
+    finally:
+        memory.close()

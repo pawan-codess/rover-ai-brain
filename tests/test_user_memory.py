@@ -14,7 +14,7 @@ def test_user_memory_migration_and_isolation(tmp_path):
         assert brain.respond('What is my name?') == 'Legacy'
         brain.set_user('alex')
         assert 'no saved' in brain.respond('What is my name?')
-        assert brain.respond('My favourite food is momo.') == 'Remembered.'
+        assert brain.respond('My favourite food is momo.') == "Got it. I'll remember that."
         brain.respond('My favorite food is dal bhat.')
         assert brain.respond('What is my favourite food?') == 'dal bhat'
         assert 'dal bhat' in brain.respond('What do you know about me?')

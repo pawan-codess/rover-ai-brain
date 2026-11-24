@@ -1,23 +1,44 @@
 import io
+import math
 import re
+import struct
 import subprocess
 import wave
 from pathlib import Path
 
 
-def play_wav(data: bytes) -> None:
+def play_wav(data: bytes, *, on_start=None) -> None:
     import sounddevice as sd
 
-    with (
-        wave.open(io.BytesIO(data)) as audio,
-        sd.RawOutputStream(
-            samplerate=audio.getframerate(),
-            channels=audio.getnchannels(),
-            dtype='int16',
-        ) as stream,
-    ):
-        while chunk := audio.readframes(1024):
-            stream.write(chunk)
+    try:
+        with (
+            wave.open(io.BytesIO(data)) as audio,
+            sd.RawOutputStream(
+                samplerate=audio.getframerate(),
+                channels=audio.getnchannels(),
+                dtype='int16',
+            ) as stream,
+        ):
+            while chunk := audio.readframes(1024):
+                if on_start is not None:
+                    on_start()
+                    on_start = None
+                stream.write(chunk)
+    except sd.PortAudioError as exc:
+        raise RuntimeError('Speaker playback failed. Check the output device.') from exc
+
+
+def play_wake_beep() -> None:
+    buffer = io.BytesIO()
+    count = 1280
+    samples = (
+        int(1800 * math.sin(2 * math.pi * 660 * i / 16000) * math.sin(math.pi * i / count))
+        for i in range(count)
+    )
+    with wave.open(buffer, 'wb') as wav:
+        wav.setparams((1, 2, 16000, 0, 'NONE', 'not compressed'))
+        wav.writeframes(struct.pack(f'<{count}h', *samples))
+    play_wav(buffer.getvalue())
 
 
 class EspeakTTS:

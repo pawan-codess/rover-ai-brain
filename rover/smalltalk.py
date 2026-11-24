@@ -5,7 +5,8 @@ import re
 PATTERNS = [
     (r'hello|hi|hey|hi there|yo', '{greeting}'),
     (r'good (morning|afternoon|evening|night)', 'Good {0}{suffix}!'),
-    (r'are you happy', 'I’m happy to keep you company.'),
+    (r'are you happy', 'I’m here to keep you company.'),
+    (r'i[’\']m happy', 'That sounds like a good moment.'),
     (r'how are you(?: doing)?|what[’\']s up|how[’\']s it going', 'Doing well. How about you?'),
     (r'who are you', 'I am {name}, your tabletop companion.'),
     (r'what can you do(?: for me)?', 'I can remember facts, set reminders, and tell you the time.'),
@@ -29,9 +30,9 @@ JOKES = (
 )
 ORDERS = {'friendly': (0, 2, 3, 4, 5), 'concise': (0, 3, 6, 4, 2), 'playful': (1, 5, 6, 2, 4)}
 LIMITS = {
-    'friendly': 'I’m in offline mode. I can help with reminders, memory, and the time.',
-    'playful': 'My offline mode is ready for reminders, memories, and time checks!',
-    'concise': 'Offline mode. Ask for reminders, memory, or time.',
+    'friendly': 'I can set reminders, remember things for you, or tell you the time.',
+    'playful': 'I can keep track of reminders, remember things for you, or tell a joke.',
+    'concise': 'I can help with reminders, saved facts, and the time.',
 }
 
 
