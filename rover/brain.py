@@ -9,8 +9,8 @@ from rover.providers import (
     FallbackProvider,
     Gemini,
     LocalLLM,
-    speak_stream,
     system_prompt,
+    timed_stream,
 )
 from rover.reminders import Companion
 from rover.runtime import TEXT_HELP
@@ -79,6 +79,7 @@ class Brain:
 
     def respond(self, text: str, *, speak: Callable[[str], None] | None = None) -> str:
         self.last_response_backend = 'offline rules'
+        self.diagnostics = getattr(self, 'diagnostics', None)
         text = text.strip()
         if len(text) > 2000 or not text:
             return self._answer(text)
@@ -285,23 +286,36 @@ class Brain:
                 )
                 return answer
             except PROVIDER_ERRORS:
+                if self.diagnostics:
+                    self.diagnostics('fallback', 'Using offline replies.')
                 return self._offline(text, facts, unavailable=True)
         return self._offline(text, facts)
 
     def _stream_reply(self, history, speak):
-        local = (
-            self.provider
-            if isinstance(self.provider, LocalLLM)
-            else (self.provider.local if isinstance(self.provider, FallbackProvider) else None)
-        )
+        local = self.provider
+        if isinstance(self.provider, FallbackProvider):
+            cloud_answer = self.provider.cloud_reply(history, speak)
+            if cloud_answer:
+                self.last_response_backend = 'gemini'
+                return cloud_answer
+            local = self.provider.local
+            if local is None:
+                raise ValueError('No model response available.')
+            local.prompt = self.provider.prompt
+        elif isinstance(self.provider, Gemini):
+            answer = timed_stream(
+                self.provider.reply_stream(history), speak, 'Gemini', diagnostics=self.diagnostics
+            )
         if isinstance(local, LocalLLM):
-            if isinstance(self.provider, FallbackProvider):
-                cloud_answer = self.provider.cloud_reply(history)
-                if cloud_answer:
-                    self.last_response_backend = 'gemini'
-                    return cloud_answer
-                local.prompt = self.provider.prompt
-            answer = speak_stream(local.reply_stream(history), speak)
+            if self.diagnostics:
+                self.diagnostics('thinking', 'llama.cpp is preparing a reply.')
+            answer = timed_stream(
+                local.reply_stream(history), speak, 'llama.cpp', diagnostics=self.diagnostics
+            )
+            self.last_response_backend = 'llama.cpp'
+            return answer
+        if isinstance(self.provider, FallbackProvider):
+            answer = validate_reply(local.reply(history))
             self.last_response_backend = 'llama.cpp'
             return answer
         return None

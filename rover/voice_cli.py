@@ -53,6 +53,7 @@ def _parser(config: Config) -> argparse.ArgumentParser:
     parser.add_argument('--speech-start-seconds', type=float, default=3)
     parser.add_argument('--followup-seconds', type=float, default=config.followup_seconds)
     parser.add_argument('--verbose', action='store_true')
+    parser.add_argument('--wake-beep', action='store_true')
     parser.add_argument('--espeak', default='espeak')
     parser.add_argument('--espeak-voice', default='en')
     parser.add_argument('--espeak-rate', type=int, default=175)
@@ -79,7 +80,7 @@ def main() -> int:
         memory = Memory(args.db)
         pipeline = _pipeline(args, memory, provider, config)
         pipeline.emit('ready', 'Models loaded. Ctrl+C to exit.')
-        run_microphone(pipeline)
+        run_microphone(pipeline, wake_beep=args.wake_beep)
     except KeyboardInterrupt:
         pass
     except ImportError as exc:

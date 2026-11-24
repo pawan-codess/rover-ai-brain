@@ -47,22 +47,53 @@ class FallbackProvider:
         self.retry_at = float('-inf')
         self.prompt = None
         self.last_backend = None
+        self.diagnostics = None
 
-    def cloud_reply(self, history):
-        if self.cloud is None or self.clock() < self.retry_at:
+    def cloud_reply(self, history, speak=None):
+        if self.cloud is None:
             return None
+        if self.clock() < self.retry_at:
+            self._note('fallback', 'Gemini is cooling down. Trying the next reply source.')
+            return None
+        self.last_backend = None
+        self._note('thinking', 'Gemini is preparing a reply.')
         try:
             self.cloud.prompt = self.prompt
-            answer = validate_reply(self.cloud.reply(history))
-        except PROVIDER_ERRORS:
-            self.failures += 1
-            if self.failures >= 3:
-                self.retry_at = self.clock() + 60
+            if speak is not None and isinstance(self.cloud, Gemini):
+                answer = timed_stream(
+                    self.cloud.reply_stream(history),
+                    speak,
+                    'Gemini',
+                    diagnostics=self.diagnostics,
+                    on_interrupt=self._cloud_failure,
+                )
+                if self.last_backend == 'gemini interrupted':
+                    self.last_backend = 'gemini'
+                    return answer
+            else:
+                answer = validate_reply(self.cloud.reply(history))
+        except PROVIDER_ERRORS as exc:
+            self._cloud_failure(exc, partial=False)
             return None
         self.failures = 0
         self.retry_at = float('-inf')
         self.last_backend = 'gemini'
         return answer
+
+    def _note(self, event, message):
+        if self.diagnostics is not None:
+            self.diagnostics(event, message)
+
+    def _cloud_failure(self, exc, *, partial):
+        self.failures += 1
+        if self.failures >= 3:
+            self.retry_at = self.clock() + 60
+        code = f'HTTP {exc.code}' if isinstance(exc, urllib.error.HTTPError) else type(exc).__name__
+        if partial:
+            self.last_backend = 'gemini interrupted'
+            self._note('error', f'Gemini stream interrupted ({code}). Kept the spoken portion.')
+        else:
+            self._note('fallback', f'Gemini unavailable ({code}). Trying the next reply source.')
 
     def reply(self, history):
         answer = self.cloud_reply(history)
@@ -80,7 +111,7 @@ class StreamPlaybackError(RuntimeError):
     """A failure from the audio device, distinct from a provider failure."""
 
 
-def speak_stream(deltas, speak):
+def speak_stream(deltas, speak, *, on_interrupt=None):
     """Speak complete bounded phrases and return only the text delivered."""
     pending = ''
     spoken = []
@@ -104,9 +135,11 @@ def speak_stream(deltas, speak):
                     except Exception as exc:
                         raise StreamPlaybackError(str(exc)) from exc
                     spoken.append(phrase)
-    except PROVIDER_ERRORS:
+    except PROVIDER_ERRORS as exc:
         if not spoken:
             raise
+        if on_interrupt is not None:
+            on_interrupt(exc, partial=True)
         return validate_reply(' '.join(spoken))
     if pending.strip():
         try:
@@ -115,6 +148,33 @@ def speak_stream(deltas, speak):
             raise StreamPlaybackError(str(exc)) from exc
         spoken.append(pending.strip())
     return validate_reply(' '.join(spoken))
+
+
+def timed_stream(deltas, speak, name, *, diagnostics=None, on_interrupt=None):
+    def observed():
+        started = time.monotonic()
+        wait = 0.0
+        first = True
+        while True:
+            reading = time.monotonic()
+            try:
+                delta = next(deltas)
+            except StopIteration:
+                if diagnostics:
+                    wait += time.monotonic() - reading
+                    diagnostics('timing', f'{name} stream read time: {wait * 1000:.0f} ms')
+                return
+            wait += time.monotonic() - reading
+            if first and diagnostics:
+                elapsed = (time.monotonic() - started) * 1000
+                diagnostics('timing', f'{name} first text delta: {elapsed:.0f} ms')
+            first = False
+            yield delta
+
+    try:
+        return speak_stream(observed(), speak, on_interrupt=on_interrupt)
+    finally:
+        deltas.close()
 
 
 class Gemini:
@@ -126,10 +186,10 @@ class Gemini:
         self.config = config if config is not None else Config()
         self.prompt = None
 
-    def reply(self, history):
-        url = (
-            f'https://generativelanguage.googleapis.com/v1beta/models/{self.model}:generateContent'
-        )
+    def _request(self, history, *, stream=False):
+        origin = 'https://generativelanguage.googleapis.com/v1beta/models/'
+        method = 'streamGenerateContent?alt=sse' if stream else 'generateContent'
+        url = f'{origin}{self.model}:{method}'
         prompt = self.prompt or system_prompt(
             'ROVER', 'friendly', self.config.format_time(time.time()), []
         )
@@ -140,15 +200,44 @@ class Gemini:
         }
         if self.model == 'gemini-3.1-flash-lite':
             body['generationConfig']['thinkingConfig'] = {'thinkingLevel': 'MINIMAL'}
-        request = urllib.request.Request(
+        return urllib.request.Request(
             url,
             json.dumps(body).encode(),
             {'Content-Type': 'application/json', 'x-goog-api-key': self.key},
         )
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            data = read_json(response)
-        parts = data['candidates'][0]['content']['parts']
+
+    def reply(self, history):
+        with urllib.request.urlopen(self._request(history), timeout=self.timeout) as response:
+            return self._visible_text(read_json(response)['candidates'][0])
+
+    @staticmethod
+    def _visible_text(candidate):
+        parts = candidate.get('content', {}).get('parts', [])
         return ''.join(part.get('text', '') for part in parts if not part.get('thought'))
+
+    def reply_stream(self, history):
+        request = self._request(history, stream=True)
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
+            received = 0
+            for _ in range(4096):
+                line = response.readline(65537)
+                if not line or len(line) > 65536:
+                    raise ValueError('Gemini stream ended early or exceeded its bounds.')
+                if not line.startswith(b'data:'):
+                    continue
+                candidates = json.loads(line[5:]).get('candidates', [])
+                if not candidates:
+                    continue
+                candidate = candidates[0]
+                text = self._visible_text(candidate)
+                if text:
+                    yield text[: 2000 - received]
+                    received += len(text)
+                if received >= 2000 or candidate.get('finishReason') in ('STOP', 'MAX_TOKENS'):
+                    return
+                if candidate.get('finishReason'):
+                    raise ValueError('Gemini could not complete the reply.')
+            raise ValueError('Too many Gemini stream events.')
 
 
 class LocalLLM:
