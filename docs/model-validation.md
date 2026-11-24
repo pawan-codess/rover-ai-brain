@@ -1,0 +1,6 @@
+# Installation and verification
+Use Python 3.11. Run python install.py for the dependency-light demo and tests, python install.py --voice --wake-assets for the offline audio stack, or python install.py --neural --wake-assets for optional neural backends. These commands install into the repository .venv only; no paid API is called. System PortAudio and eSpeak packages may require separate OS installation.
+
+Live smoke tests use explicit, locally available assets. Set ROVER_PIPER_MODEL to the voice ONNX path (with adjacent JSON configuration); ROVER_TEST_SILERO=1 enables actual neural silence detection. For Vosk provide ROVER_VOSK_MODEL, ROVER_SPEECH_WAV and ROVER_EXPECTED_WORD; for wake detection provide ROVER_WAKE_MODEL and ROVER_WAKE_WAV. WAV files must be 16 kHz mono PCM16. Run the virtual environment Python with -m pytest -q -rs. Skips are not passes. Positive speech and wake fixtures must be consented and representative. Silence-only VAD is a smoke test, not an accuracy benchmark.
+
+The demo HTTP integration test checks the actual Python backend, memory, reminders, disconnected hardware and token rejection. Browser rendering and browser speech playback still need visual/manual validation. Pi installation and model resource limits remain unverified.
