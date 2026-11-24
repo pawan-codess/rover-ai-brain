@@ -4,6 +4,19 @@ Hybrid tabletop companion AI for a shared Raspberry Pi 4. The Python core uses t
 
 **Start here:** [Current project context, working Windows launch and next steps](PROJECT_STATUS.md).
 
+## Start Rover on Windows
+
+For an already configured laptop, open PowerShell and run:
+
+```powershell
+cd C:\Users\Hello\rover-ai-brain
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -GroqModel openai/gpt-oss-120b -TestJarvis -VerboseAudio -WakeBeep -FollowupSeconds 12
+```
+
+Enter the API keys privately when prompted. Say **Hey Jarvis** for now; remove `-TestJarvis` only after installing a validated Hey Rover wake model. Press `Ctrl+C` to stop. No reinstall is needed for routine startup. For first-time setup or troubleshooting, see [Testing](docs/TESTING.md).
+
+## Other entry points
+
 ```sh
 python install.py
 python rover.py
