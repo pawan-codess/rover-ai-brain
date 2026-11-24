@@ -1,0 +1,2 @@
+# Measured benchmark
+Local Linux x86_64, Python 3.13.5. 22 pytest tests passed in 0.08 s. Median offline time command over 100 calls: 0.0043 ms. Real eSpeak synthesis of "Hello from Rover": 54,512 WAV bytes, 0.0065 s wall time (one run, excludes playback). These are host measurements, not Raspberry Pi results. No actual STT, wake-word or LLM inference measured. Attempt to query Vosk package availability returned no matching distribution in this environment. No paid API call made.

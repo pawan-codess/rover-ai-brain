@@ -20,3 +20,6 @@ Try `remind me in 2 minutes to study`, `list reminders`, `cancel reminder 1`, `p
 
 ## Runtime improvements
 Text reminders are polled every 250 ms while waiting for input. Voice reminders are delivered at idle frame boundaries, with capture paused during playback. Both may be delayed by an active conversation or unavailable audio. Failed delivery is not acknowledged. Optional local inference: start a compatible llama.cpp server bound to loopback and use `python rover.py --local` or `python voice_cli.py --local --vosk-model PATH`. The adapter is tested with mocked responses; actual model inference is not verified. See deployment/README.md for Pi instructions.
+
+## Verification and documentation
+Run `python verify_models.py` for real eSpeak generation and offline command timing. Optional `--vosk-model PATH --speech-wav FILE`, `--wake-model MODEL --wake-wav FILE --negative-wav FILE`, `--local-port 8080` and explicit `--cloud` exercise actual backends when installed. Use only consented audio and review outputs manually; a successful call does not prove accuracy. See docs/architecture-decisions.md, docs/security-review.md, docs/benchmark-results.md and docs/viva-guide.md.

@@ -20,3 +20,7 @@
 - Poll due reminders during idle input and audio states.
 - Add optional localhost inference provider and tests.
 - Add Raspberry Pi deployment and verification guide.
+
+## Verification and preliminary audit
+- Add command aliases and input/output safeguards.
+- Add actual backend checks, measured host benchmarks and technical documentation.

@@ -8,6 +8,7 @@ import json
 from datetime import datetime
 from companion import Companion
 from runtime import LocalLLM, text_loop
+from audit_tools import normalize_command, validate_reply
 
 
 class Memory:
@@ -54,11 +55,14 @@ class Brain:
         self.companion = Companion(memory, controller)
 
     def respond(self, text):
-        text = text.strip()[:2000]
-        lower = text.lower()
+        text = text.strip()
+        if len(text) > 2000:
+            return 'Please shorten your request.'
+        normalized = normalize_command(text)
+        lower = normalized.lower()
         if not text:
             return 'I did not catch that.'
-        command = self.companion.command(text)
+        command = self.companion.command(normalized)
         if command is not None:
             return command
         if lower in ('time', 'what time is it', 'what time is it?'):
@@ -80,9 +84,9 @@ class Brain:
                 if isinstance(self.provider, (Gemini, LocalLLM)):
                     style = self.memory.recall('_personality')
                     self.provider.personality = style if style in ('friendly', 'concise', 'playful') else 'friendly'
-                answer = self.provider.reply(self.history[-11:])
+                answer = validate_reply(self.provider.reply(self.history[-11:]))
             except (OSError, ValueError, KeyError, IndexError, TypeError):
-                answer = 'My online service is unavailable. Offline memory and time commands still work.'
+                answer = 'My language model is unavailable. Offline memory and time commands still work.'
         else:
             answer = 'I am ROVER in offline mode. Try time, remember color = blue, or recall color.'
         self.history.append(('model', answer))
