@@ -1,10 +1,6 @@
 # Architecture and integration
 
-The brain handles deterministic commands before inference. Gemini is opt-in via `--online`,
-`GEMINI_API_KEY`, and `ROVER_MODEL`. It may incur charges and receives recent messages and relevant facts.
-After three cloud failures, it waits 60 seconds before retrying. `--local` enables loopback llama.cpp,
-then offline rules handle failures. Bind model and demo servers to loopback. The demo checks Host and a
-request token, stores temporary data, and uses browser speech.
+The brain handles deterministic commands before inference. Cloud is opt-in: Groq (official SDK) and Gemini can be configured in either order, with independent cooldowns and bounded recovery. The recommended laptop checkpoint uses GPT-OSS 120B with Gemini backup. Cloud services may incur charges and receive recent messages and relevant facts. The default first-phrase cloud budget is 4.8 seconds; provider-specific failures determine cooldown. Optional `--local` enables loopback llama.cpp, then offline rules handle failures. Local LLM is not required on the Pi. Bind model and demo servers to loopback. The demo checks Host and a request token, stores temporary data, and uses browser speech.
 
 Store timestamps as UTC epoch seconds; display a fixed offset (Nepal +05:45). Settings live in
 `rover/config.py`: `ROVER_DB`, `ROVER_UTC_OFFSET_MINUTES`, `ROVER_HISTORY_TURNS`,
@@ -34,7 +30,7 @@ emergency stop. The simulator exercises requests without actuating hardware.
 
 Adaptive RMS estimates ambient noise and can misclassify steady noise or quiet speech. Vosk is the
 small offline starting point. The proposal's Whisper option runs CPU INT8; compare tiny.en and base.en
-for accuracy and resource use, including Nepali-accented speech. Local voice streams complete phrases
+for accuracy and resource use, including Nepali-accented speech. Voice inference streams complete phrases
 and saves the delivered prefix if interrupted. The standard-library terminal can leave the input
 prompt above an asynchronous reminder.
 
