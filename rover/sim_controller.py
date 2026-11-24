@@ -1,7 +1,8 @@
 """In-memory controller simulator. It has no hardware dependencies."""
+
 from dataclasses import dataclass, field
 
-from interfaces import ACTIONS
+from rover.interfaces import ACTIONS
 
 
 @dataclass

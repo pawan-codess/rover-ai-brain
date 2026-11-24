@@ -1,4 +1,5 @@
 """Validated, dependency-free application configuration."""
+
 import os
 from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
@@ -40,8 +41,19 @@ class Config:
             cloud_timeout = float(os.getenv('ROVER_CLOUD_TIMEOUT', '6'))
             local_timeout = float(os.getenv('ROVER_LOCAL_TIMEOUT', '8'))
         except ValueError as exc:
-            raise ValueError('Timezone, port and history require integers and durations require numbers.') from exc
-        return cls(offset, os.getenv('ROVER_DB', 'rover.db'), port, turns, retention, followup, cloud_timeout, local_timeout)
+            raise ValueError(
+                'Timezone, port and history require integers and durations require numbers.'
+            ) from exc
+        return cls(
+            offset,
+            os.getenv('ROVER_DB', 'rover.db'),
+            port,
+            turns,
+            retention,
+            followup,
+            cloud_timeout,
+            local_timeout,
+        )
 
     @property
     def timezone(self):

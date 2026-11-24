@@ -1,8 +1,11 @@
 import io
 import shutil
 import wave
+
 import pytest
-from audio_backends import EspeakTTS, VoskSTT
+
+from rover.audio.stt import VoskSTT
+from rover.audio.tts import EspeakTTS
 
 
 def test_real_synthesis():
@@ -18,12 +21,16 @@ def test_vosk_segments():
     class Recognizer:
         def __init__(self, model, rate):
             assert rate == 16000
+
         def AcceptWaveform(self, data):
             return True
+
         def Result(self):
             return '{"text":"hello"}'
+
         def FinalResult(self):
             return '{"text":"rover"}'
+
     stt = VoskSTT.__new__(VoskSTT)
     stt.model = None
     stt.recognizer = Recognizer

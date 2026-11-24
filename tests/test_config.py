@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from config import Config
 from rover import Brain, Memory
+from rover.config import Config
 
 
 def test_nepal_date_boundary():
@@ -14,7 +14,7 @@ def test_nepal_date_boundary():
     memory = Memory(':memory:')
     try:
         brain = Brain(memory, config=config, clock=utc.timestamp)
-        assert brain.respond('time') == 'It is 00:05.'
+        assert brain.respond('time') == 'It is 12:05 am.'
         brain.respond('Remind me in 1 minute to study')
         assert '2026-01-02 00:06:00 +0545' in brain.respond('List reminders')
     finally:

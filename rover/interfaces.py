@@ -1,8 +1,21 @@
 """Events posted by teammates and consumed on the brain's owning thread."""
+
 from dataclasses import dataclass
 from typing import Protocol
 
-ACTIONS = frozenset({'look_left', 'look_right', 'look_center', 'stop', 'happy', 'sad', 'listening', 'thinking', 'speaking'})
+ACTIONS = frozenset(
+    {
+        'look_left',
+        'look_right',
+        'look_center',
+        'stop',
+        'happy',
+        'sad',
+        'listening',
+        'thinking',
+        'speaking',
+    }
+)
 
 
 @dataclass(frozen=True)

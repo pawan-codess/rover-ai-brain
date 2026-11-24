@@ -4,8 +4,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from audio_backends import WhisperSTT
-from voice import AdaptiveEnergyVAD
+from rover.audio.stt import WhisperSTT
+from rover.audio.vad import AdaptiveEnergyVAD
 
 
 def audio(amplitude):
@@ -32,45 +32,55 @@ def test_whisper_path_and_mock_cpu_settings(tmp_path, monkeypatch):
 
     def model(path, **options):
         assert path == str(tmp_path)
-        assert options == dict(device='cpu', compute_type='int8', cpu_threads=3, local_files_only=True)
+        assert options == dict(
+            device='cpu', compute_type='int8', cpu_threads=3, local_files_only=True
+        )
         return object()
 
     monkeypatch.setitem(sys.modules, 'faster_whisper', SimpleNamespace(WhisperModel=model))
     assert WhisperSTT(tmp_path, 3).model is not None
 
 
+class DeviceError(Exception):
+    pass
+
+
+class OverflowStream:
+    def __init__(self, **settings):
+        self.closed = False
+        self.starts = 0
+        self.active = False
+
+    def start(self):
+        self.starts += 1
+        self.active = True
+
+    def read(self, count):
+        return bytes(count * 2), True
+
+    def abort(self):
+        self.active = False
+
+    def close(self):
+        self.closed = True
+
+
 def test_overflow_recovers_then_exits_bounded(monkeypatch):
-    from audio_backends import run_microphone
     from rover import Brain, Memory
-    from voice import VoicePipeline
+    from rover.audio.capture import run_microphone
+    from rover.audio.pipeline import VoicePipeline
 
-    class DeviceError(Exception):
-        pass
-
-    class Stream:
-        def __init__(self, **settings):
-            self.closed = False
-            self.starts = 0
-            self.active = False
-
-        def start(self):
-            self.starts += 1
-            self.active = True
-
-        def read(self, count):
-            return bytes(count * 2), True
-
-        def abort(self):
-            self.active = False
-
-        def close(self):
-            self.closed = True
-
-    stream = Stream()
-    monkeypatch.setitem(sys.modules, 'sounddevice', SimpleNamespace(
-        PortAudioError=DeviceError, RawInputStream=lambda **_: stream,
-        check_input_settings=lambda **_: None, query_devices=lambda **_: None,
-    ))
+    stream = OverflowStream()
+    monkeypatch.setitem(
+        sys.modules,
+        'sounddevice',
+        SimpleNamespace(
+            PortAudioError=DeviceError,
+            RawInputStream=lambda **_: stream,
+            check_input_settings=lambda **_: None,
+            query_devices=lambda **_: None,
+        ),
+    )
     memory = Memory(':memory:')
     stt = object()
     try:
@@ -81,3 +91,14 @@ def test_overflow_recovers_then_exits_bounded(monkeypatch):
         assert stream.closed and pipeline.stt is stt
     finally:
         memory.close()
+
+
+def test_numpy_and_pure_python_energy_agree(monkeypatch):
+    from rover.audio import vad
+
+    np = pytest.importorskip('numpy')
+    samples = struct.pack('<hhhh', -32768, 32767, -1, 0) * 320
+    accelerated = vad._square_sum(samples)
+    assert accelerated > np.iinfo(np.int32).max
+    monkeypatch.setattr(vad, '_numpy', lambda: None)
+    assert vad._square_sum(samples) == accelerated
