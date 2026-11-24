@@ -1,11 +1,12 @@
 """Hardware-independent ROVER assistant prototype."""
 import argparse
+from config import Config
 import os
 import re
 import sqlite3
 import urllib.request
 import json
-from datetime import datetime
+import time
 from companion import Companion
 from runtime import LocalLLM, text_loop
 from audit_tools import normalize_command, validate_reply
@@ -50,10 +51,10 @@ class Gemini:
 
 
 class Brain:
-    def __init__(self, memory, provider=None, controller=None):
+    def __init__(self, memory, provider=None, controller=None, *, config=None, clock=time.time):
         self.memory, self.provider = memory, provider
         self.history = []
-        self.companion = Companion(memory, controller)
+        self.companion = Companion(memory, controller, clock, config)
 
     def respond(self, text):
         text = text.strip()
@@ -74,7 +75,7 @@ class Brain:
         if command is not None:
             return command
         if lower in ('time', 'what time is it', 'what time is it?'):
-            return datetime.now().strftime('It is %H:%M.')
+            return self.companion.config.local_time(self.companion.clock()).strftime('It is %H:%M.')
         match = re.fullmatch(r'remember ([\w -]{1,40}) = (.{1,200})', text, re.I)
         if match:
             self.memory.remember(match[1].lower(), match[2])
@@ -107,15 +108,19 @@ class Brain:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--db', default='rover.db')
+    try:
+        config = Config.from_env()
+    except ValueError as exc:
+        parser.error(str(exc))
+    parser.add_argument('--db', default=config.db_path)
     mode = parser.add_mutually_exclusive_group()
     mode.add_argument('--online', action='store_true')
     mode.add_argument('--local', action='store_true')
-    parser.add_argument('--local-port', type=int, default=8080)
+    parser.add_argument('--local-port', type=int, default=config.local_port)
     args = parser.parse_args()
     provider = Gemini(os.environ['GEMINI_API_KEY'], os.environ['ROVER_MODEL']) if args.online else LocalLLM(args.local_port) if args.local else None
     memory = Memory(args.db)
-    brain = Brain(memory, provider)
+    brain = Brain(memory, provider, config=config)
     try:
         text_loop(brain)
     except (EOFError, KeyboardInterrupt):

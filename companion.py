@@ -1,14 +1,15 @@
 """Deterministic companion commands; no direct motor access."""
 import re
 import time
-from datetime import datetime, timezone
+from config import Config
 
 
 class Companion:
-    def __init__(self, memory, controller=None, clock=time.time):
+    def __init__(self, memory, controller=None, clock=time.time, config=None):
         self.memory = memory
         self.controller = controller
         self.clock = clock
+        self.config = config if config is not None else Config.from_env()
         with memory.db:
             memory.db.execute('CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL NOT NULL, label TEXT NOT NULL)')
 
@@ -24,7 +25,7 @@ class Companion:
             return f'Reminder {cursor.lastrowid} saved.'
         if lower == 'list reminders':
             rows = self.memory.db.execute('SELECT id,due,label FROM reminders ORDER BY due,id').fetchall()
-            return '\n'.join(f'{i}: {label} ({datetime.fromtimestamp(due, timezone.utc):%Y-%m-%d %H:%M UTC})' for i,due,label in rows) or 'No reminders.'
+            return '\n'.join(f'{i}: {label} ({self.config.format_time(due)})' for i,due,label in rows) or 'No reminders.'
         match = re.fullmatch(r'cancel reminder (\d{1,9})', lower)
         if match:
             with self.memory.db:
