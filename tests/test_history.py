@@ -42,3 +42,22 @@ def test_history_can_be_memory_only():
         assert memory.conversation('default', 2) == []
     finally:
         memory.close()
+
+
+def test_file_wal_reopens_with_complete_turns(tmp_path):
+    path = tmp_path / 'history.db'
+    memory = Memory(path)
+    assert memory.db.execute('PRAGMA journal_mode').fetchone()[0] == 'wal'
+    assert memory.db.execute('PRAGMA synchronous').fetchone()[0] == 1
+    brain = Brain(memory)
+    memory.remember('food', 'momo')
+    replies = [(question, brain.respond(question)) for question in ('time', 'recall food')]
+    memory.close()
+    reopened = Memory(path)
+    try:
+        assert reopened.recall('food') == 'momo'
+        assert reopened.conversation('default', 6) == [
+            item for question, answer in replies for item in (('user', question), ('model', answer))
+        ]
+    finally:
+        reopened.close()

@@ -1,15 +1,31 @@
 import math
 import struct
 from collections import deque
+from functools import cache
+
+
+@cache
+def _numpy():
+    try:
+        import numpy
+    except ImportError:
+        return None
+    return numpy
+
+
+def _square_sum(frame: bytes) -> int:
+    np = _numpy()
+    if np is None:
+        return sum(sample**2 for (sample,) in struct.iter_unpack('<h', frame))
+    samples = np.frombuffer(frame, dtype='<i2')
+    return int(np.einsum('i,i->', samples, samples, dtype=np.int64))
 
 
 def energy_vad(frame: bytes, threshold: int = 500) -> bool:
     """Baseline amplitude detector, not a learned speech classifier."""
     if not frame or len(frame) % 2:
         return False
-    return sum(x[0] ** 2 for x in struct.iter_unpack('<h', frame)) >= threshold**2 * (
-        len(frame) // 2
-    )
+    return _square_sum(frame) >= threshold**2 * (len(frame) // 2)
 
 
 class AdaptiveEnergyVAD:
@@ -23,7 +39,7 @@ class AdaptiveEnergyVAD:
         self.threshold = self.base
 
     def observe_ambient(self, frame):
-        rms = math.sqrt(sum(x[0] ** 2 for x in struct.iter_unpack('<h', frame)) / (len(frame) // 2))
+        rms = math.sqrt(_square_sum(frame) / (len(frame) // 2))
         # Exclude loud transients and use the quieter half of observed frames.
         if rms <= 1000:
             self.samples.append(rms)
@@ -47,6 +63,7 @@ class SileroVAD:
         if not 0 < threshold <= 1:
             raise ValueError('Invalid threshold')
         self.torch = torch
+        self.np = _numpy()
         self.model = load_silero_vad(onnx=True)
         self.threshold = threshold
         self.pending = b''
@@ -58,17 +75,21 @@ class SileroVAD:
         self.last = False
 
     def _samples(self, chunk: bytes):
-        samples = [x[0] / 32768 for x in struct.iter_unpack('<h', chunk)]
-        return self.torch.tensor(samples, dtype=self.torch.float32)
+        samples = self.np.frombuffer(chunk, dtype='<i2').astype(self.np.float32)
+        samples *= 1 / 32768
+        return self.torch.from_numpy(samples)
 
     def __call__(self, frame):
 
         self.pending += frame
-        hits = []
+        detected = False
+        processed = False
         while len(self.pending) >= 1024:
             chunk, self.pending = self.pending[:1024], self.pending[1024:]
             with self.torch.no_grad():
-                hits.append(self.model(self._samples(chunk), 16000).item() >= self.threshold)
-        if hits:
-            self.last = any(hits)
+                active = self.model(self._samples(chunk), 16000).item() >= self.threshold
+            detected |= active
+            processed = True
+        if processed:
+            self.last = detected
         return self.last

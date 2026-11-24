@@ -91,3 +91,14 @@ def test_overflow_recovers_then_exits_bounded(monkeypatch):
         assert stream.closed and pipeline.stt is stt
     finally:
         memory.close()
+
+
+def test_numpy_and_pure_python_energy_agree(monkeypatch):
+    from rover.audio import vad
+
+    np = pytest.importorskip('numpy')
+    samples = struct.pack('<hhhh', -32768, 32767, -1, 0) * 320
+    accelerated = vad._square_sum(samples)
+    assert accelerated > np.iinfo(np.int32).max
+    monkeypatch.setattr(vad, '_numpy', lambda: None)
+    assert vad._square_sum(samples) == accelerated

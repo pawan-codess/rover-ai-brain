@@ -6,6 +6,9 @@ from rover.memory_language import normalize_key
 class Memory:
     def __init__(self, path):
         self.db = sqlite3.connect(path)
+        # In-memory databases keep their native journal. NORMAL is safe for WAL consistency.
+        if self.db.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal':
+            self.db.execute('PRAGMA synchronous=NORMAL')
         self.db.execute(
             'CREATE TABLE IF NOT EXISTS conversation ('
             'id INTEGER PRIMARY KEY, user_id TEXT NOT NULL, ts REAL NOT NULL, '
@@ -43,9 +46,10 @@ class Memory:
 
     def append_turn(self, user_id, timestamp, text, answer, retention):
         with self.db:
-            self.db.executemany(
-                'INSERT INTO conversation (user_id,ts,role,text) VALUES (?,?,?,?)',
-                ((user_id, timestamp, 'user', text), (user_id, timestamp, 'model', answer)),
+            self.db.execute(
+                'INSERT INTO conversation (user_id,ts,role,text) VALUES '
+                "(?,?,'user',?),(?,?,'model',?)",
+                (user_id, timestamp, text, user_id, timestamp, answer),
             )
             self.db.execute(
                 'DELETE FROM conversation WHERE user_id=? AND id <= ('
