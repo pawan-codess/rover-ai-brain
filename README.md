@@ -9,3 +9,5 @@ Optional online mode: set GEMINI_API_KEY and ROVER_MODEL (a supported model name
 Tests: install pytest, then run `python -m pytest -q`.
 
 Voice, wake word, VAD, reminders, local inference and physical integration are pending. See PROJECT_STATUS.md.
+
+Voice orchestration prototype: `voice.VoicePipeline` accepts 80 ms, 16 kHz mono PCM16 frames with injectable wake, STT and TTS backends. The default energy detector is a baseline, not a trained VAD. Real audio adapters and microphone integration remain pending. Five synthetic-audio tests were executed successfully.
