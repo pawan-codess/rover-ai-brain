@@ -1,5 +1,5 @@
-from config import Config
 from rover import Brain, Memory
+from rover.config import Config
 
 
 def test_history_restart_isolation_and_clear(tmp_path):

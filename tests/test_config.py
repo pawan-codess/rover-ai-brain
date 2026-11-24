@@ -2,8 +2,8 @@ from datetime import datetime, timezone
 
 import pytest
 
-from config import Config
 from rover import Brain, Memory
+from rover.config import Config
 
 
 def test_nepal_date_boundary():

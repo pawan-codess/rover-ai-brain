@@ -7,7 +7,9 @@ def test_reminder_followups():
         now = [1000]
         brain = Brain(memory, clock=lambda: now[0])
         assert brain.respond('Remind me to study.') == 'When should I remind you?'
-        assert brain.respond('Make it 10 minutes.') == 'Okay, I’ll remind you to study at 6:11:40 am.'
+        assert (
+            brain.respond('Make it 10 minutes.') == 'Okay, I’ll remind you to study at 6:11:40 am.'
+        )
         assert 'replace' in brain.respond('What about tomorrow?')
         assert memory.db.execute('SELECT due,label FROM reminders').fetchall() == [(1600, 'study')]
         brain.respond('Remind me to stretch.')

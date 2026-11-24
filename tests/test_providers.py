@@ -1,8 +1,7 @@
 import json
 
-from providers import FallbackProvider
 from rover import Brain, Memory
-from runtime import LocalLLM
+from rover.providers import FallbackProvider, LocalLLM
 
 
 def test_circuit_breaker():
@@ -57,6 +56,7 @@ def test_missing_cloud_credentials_show_configuration_error(monkeypatch, capsys)
     from types import SimpleNamespace
 
     import pytest
+
     from rover import configured_provider
 
     monkeypatch.delenv('GEMINI_API_KEY', raising=False)

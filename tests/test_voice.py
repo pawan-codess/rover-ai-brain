@@ -1,6 +1,9 @@
 import struct
+
 import pytest
-from voice import VoicePipeline, State, energy_vad
+
+from rover.audio.pipeline import State, VoicePipeline
+from rover.audio.vad import energy_vad
 
 LOUD = struct.pack('<h', 2000) * 1280
 QUIET = bytes(2560)
@@ -26,7 +29,15 @@ class TTS:
 
 
 def make(stt=None):
-    return VoicePipeline(Brain(), stt or STT(), TTS(), lambda f: f == LOUD, silence_frames=2, max_frames=4, followup_seconds=0)
+    return VoicePipeline(
+        Brain(),
+        stt or STT(),
+        TTS(),
+        lambda f: f == LOUD,
+        silence_frames=2,
+        max_frames=4,
+        followup_seconds=0,
+    )
 
 
 def test_turn():
@@ -62,6 +73,7 @@ def test_error_reset():
     class Broken:
         def transcribe(self, pcm):
             raise RuntimeError('failed')
+
     p = make(Broken())
     p.feed(LOUD)
     p.feed(LOUD)
@@ -88,8 +100,15 @@ def test_followup_without_wake_and_timeout():
         def transcribe(self, pcm):
             return next(transcript)
 
-    pipeline = VoicePipeline(Brain(), STT(), TTS(), lambda frame: frame == LOUD,
-                             silence_frames=1, max_frames=4, clock=lambda: now[0])
+    pipeline = VoicePipeline(
+        Brain(),
+        STT(),
+        TTS(),
+        lambda frame: frame == LOUD,
+        silence_frames=1,
+        max_frames=4,
+        clock=lambda: now[0],
+    )
     pipeline.feed(LOUD)
     pipeline.feed(LOUD)
     assert pipeline.feed(QUIET) == 'reply: hello'

@@ -1,11 +1,12 @@
 """Golden offline conversation. The controller is a deterministic simulator."""
+
 import json
 from datetime import datetime
 from pathlib import Path
 
-from config import Config
 from rover import Brain, Memory
-from sim_controller import SimController
+from rover.config import Config
+from rover.sim_controller import SimController
 
 SCRIPT = """
 hello

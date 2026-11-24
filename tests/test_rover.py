@@ -1,5 +1,6 @@
-from rover import Brain, Memory, Gemini
 import pytest
+
+from rover import Brain, Gemini, Memory
 
 
 def test_memory_persistence(tmp_path):
@@ -30,6 +31,7 @@ def test_provider_and_history():
         def reply(self, history):
             assert len(history) <= 12
             return 'Hello!'
+
     mem = Memory(':memory:')
     brain = Brain(mem, Provider())
     for _ in range(20):
@@ -42,6 +44,7 @@ def test_network_failure():
     class Provider:
         def reply(self, history):
             raise TimeoutError()
+
     mem = Memory(':memory:')
     assert 'unavailable' in Brain(mem, Provider()).respond('hi')
     mem.close()

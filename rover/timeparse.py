@@ -1,13 +1,16 @@
 """Deterministic reminder parsing using a supplied local clock."""
+
 import re
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-NUMBERS = dict(zip('one two three four five six seven eight nine ten eleven twelve'.split(),
-                   range(1, 13)))
-NUMBERS.update({'twenty': 20, 'thirty': 30, 'a couple of': 2, 'a': 1, 'an': 1,
-                'half a': 0.5, 'half an': 0.5})
-DURATION = rf"(?:[+-]?\d+|{'|'.join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)"
+NUMBERS = dict(
+    zip('one two three four five six seven eight nine ten eleven twelve'.split(), range(1, 13))
+)
+NUMBERS.update(
+    {'twenty': 20, 'thirty': 30, 'a couple of': 2, 'a': 1, 'an': 1, 'half a': 0.5, 'half an': 0.5}
+)
+DURATION = rf'(?:[+-]?\d+|{"|".join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)'
 TIMING = rf'(?:in {DURATION}|(?:every day |tomorrow )?at \d{{1,2}}(?::\d{{1,2}})?(?: ?[ap]m)?)'
 EXAMPLE = 'Choose a time such as in 10 minutes, at 5 pm, or tomorrow at 9 am.'
 
@@ -48,7 +51,10 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
         if not 0 < seconds <= 30 * 86400:
             raise ValueError('Choose a duration greater than zero and at most 30 days.')
         return now.timestamp() + seconds, False
-    match = re.fullmatch(r'at (\d{1,2})(?::(\d{2}))?\s*([ap]m)?', text.removeprefix('every day ').removeprefix('tomorrow '))
+    match = re.fullmatch(
+        r'at (\d{1,2})(?::(\d{2}))?\s*([ap]m)?',
+        text.removeprefix('every day ').removeprefix('tomorrow '),
+    )
     if not match:
         raise ValueError(EXAMPLE)
     hour, minute = int(match[1]), int(match[2] or 0)
@@ -75,7 +81,9 @@ def parse_reminder(text: str, now: datetime) -> Reminder | None:
     else:
         if not re.search(r'\bremind me\b', text, re.I):
             return None
-        before = re.fullmatch(rf'({TIMING}) remind me to (.+)|remind me ({TIMING}) to (.+)', text, re.I)
+        before = re.fullmatch(
+            rf'({TIMING}) remind me to (.+)|remind me ({TIMING}) to (.+)', text, re.I
+        )
         after = re.fullmatch(rf'remind me to (.+?) ({TIMING})', text, re.I)
         if before:
             timing, label = (before[1], before[2]) if before[1] else (before[3], before[4])

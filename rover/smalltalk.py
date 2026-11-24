@@ -1,4 +1,5 @@
 """Deterministic conversational replies, separate from command matching."""
+
 import re
 
 PATTERNS = [
@@ -54,7 +55,9 @@ class SmallTalk:
                 if template == '{joke}':
                     return self.joke(personality)
                 return template.format(
-                    *match.groups(), greeting=greeting, name=name,
+                    *match.groups(),
+                    greeting=greeting,
+                    name=name,
                     suffix=f', {personal_name}' if personal_name else '',
                     date=today.strftime('%A, %B ') + str(today.day) + today.strftime(', %Y'),
                 )

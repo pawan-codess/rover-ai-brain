@@ -1,7 +1,7 @@
 import pytest
 
 from rover import Brain, Memory
-from timeparse import NUMBERS, parse_time
+from rover.timeparse import NUMBERS, parse_time
 
 
 @pytest.fixture
@@ -19,12 +19,15 @@ def test_duration_words(brain, amount):
     assert (when, daily) == (NUMBERS[amount] * 60, False)
 
 
-@pytest.mark.parametrize(('request_text', 'answer', 'expected'), [
-    ('Remind me at 5 to eat.', 'pm', 'remind you to eat at 5:00 pm'),
-    ('Remind me at 5 to eat.', '5 pm', 'remind you to eat at 5:00 pm'),
-    ('Every day at 9 remind me to eat.', 'am', 'remind you to eat every day at 9:00 am'),
-    ('Wake me up at 6.', 'am', 'wake you up at 6:00 am'),
-])
+@pytest.mark.parametrize(
+    ('request_text', 'answer', 'expected'),
+    [
+        ('Remind me at 5 to eat.', 'pm', 'remind you to eat at 5:00 pm'),
+        ('Remind me at 5 to eat.', '5 pm', 'remind you to eat at 5:00 pm'),
+        ('Every day at 9 remind me to eat.', 'am', 'remind you to eat every day at 9:00 am'),
+        ('Wake me up at 6.', 'am', 'wake you up at 6:00 am'),
+    ],
+)
 def test_ambiguous_hour_requires_reply(brain, request_text, answer, expected):
     assert brain.respond(request_text) == 'AM or PM?'
     assert brain.respond('List reminders.') == 'No reminders.'

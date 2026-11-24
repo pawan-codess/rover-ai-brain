@@ -1,0 +1,338 @@
+import re
+import time
+from collections.abc import Callable
+
+from rover.interfaces import Event, UserRecognized
+from rover.memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
+from rover.providers import (
+    PROVIDER_ERRORS,
+    FallbackProvider,
+    Gemini,
+    LocalLLM,
+    speak_stream,
+    system_prompt,
+)
+from rover.reminders import Companion
+from rover.runtime import TEXT_HELP
+from rover.smalltalk import SmallTalk
+from rover.text_normalize import normalize_command, validate_reply
+from rover.timeparse import (
+    DURATION,
+    AmbiguousTime,
+    Reminder,
+    parse_reminder,
+    parse_time,
+    spoken_time,
+)
+
+
+class Brain:
+    def __init__(self, memory, provider=None, controller=None, *, config=None, clock=time.time):
+        self.memory, self.provider = memory, provider
+        self.companion = Companion(memory, controller, clock, config)
+        self.config = self.companion.config
+        self.clock = clock
+        self.greeted_at = {}
+        self.smalltalk = SmallTalk()
+        self.set_user('default')
+
+    def set_user(self, user_id: str | None) -> None:
+        if user_id is not None and (
+            not isinstance(user_id, str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,80}', user_id)
+        ):
+            raise ValueError('Invalid user identifier.')
+        if getattr(self, 'user_id', object()) != user_id:
+            self.user_id = user_id
+            self.companion.user_id = user_id
+            self.reminder_context = None
+            self.ambiguous_time = None
+            self.history = (
+                self.memory.conversation(
+                    user_id, min(self.config.history_turns, self.config.history_retention)
+                )
+                if user_id and self.config.history_retention
+                else []
+            )
+
+    def handle_event(self, event: Event) -> str | None:
+        if isinstance(event, UserRecognized):
+            if event.user_id == 'default':
+                self.set_user(None)
+                return None
+            self.set_user(event.user_id)
+            if event.user_id is None:
+                return None
+            now = self.clock()
+            last = self.greeted_at.get(event.user_id)
+            if last is not None and now - last < 60:
+                return None
+            self.greeted_at[event.user_id] = now
+            if len(self.greeted_at) > 128:
+                del self.greeted_at[next(iter(self.greeted_at))]
+            name = self.memory.recall('name', event.user_id)
+            return self._greeting(name)
+        return None
+
+    def respond_voice(self, text: str, speak: Callable[[str], None]) -> str:
+        return self.respond(text, speak=speak)
+
+    def respond(self, text: str, *, speak: Callable[[str], None] | None = None) -> str:
+        self.last_response_backend = 'offline rules'
+        text = text.strip()
+        if len(text) > 2000 or not text:
+            return self._answer(text)
+        command = normalize_command(text).lower()
+        if command == 'show history':
+            if not self.config.history_retention or self.user_id is None:
+                return 'No stored conversation is available for this session.'
+            rows = self.memory.recent_conversation(self.user_id, min(3, self.config.history_turns))
+            return (
+                '\n'.join(
+                    f'{self.config.format_time(timestamp)} '
+                    f'{"You" if role == "user" else self.name}: {value[:180]}'
+                    for timestamp, role, value in rows
+                )
+                or 'No stored conversation.'
+            )
+        if command in ('clear history', 'forget our conversation'):
+            if self.user_id is not None:
+                self.memory.clear_conversation(self.user_id)
+            self.history.clear()
+            self.reminder_context = None
+            self.ambiguous_time = None
+            return 'Conversation history cleared.'
+        answer = self._answer(text, speak=speak)
+        if answer != 'Please choose a short fact without credentials or secrets.':
+            self._record_turn(text, answer)
+        return answer
+
+    def _record_turn(self, text, answer):
+        answer = answer[:2000]
+        self.history.extend([('user', text), ('model', answer)])
+        self.history = self.history[-2 * self.config.history_turns :]
+        if self.user_id is not None and self.config.history_retention:
+            self.memory.append_turn(
+                self.user_id, self.clock(), text, answer, self.config.history_retention
+            )
+
+    @staticmethod
+    def _describe_facts(facts):
+        return (
+            'I remember: ' + ', '.join(f'{key}: {value}' for key, value in facts)
+            if facts
+            else 'I have no saved facts to share.'
+        )
+
+    def _reminder_followup(self, text):
+        now = self.clock()
+        pending, self.reminder_context = self.reminder_context, None
+        if pending and now - pending[2] > 90:
+            pending = None
+        clarification = self._clarify_hour(text, now)
+        if clarification is not None:
+            return clarification
+        try:
+            complete = parse_reminder(text, self.config.local_time(now))
+        except AmbiguousTime as exc:
+            self.ambiguous_time = (exc.timing, exc.label, now)
+            return str(exc)
+        except ValueError:
+            complete = None
+        incomplete = re.fullmatch(r'remind me to (.{1,200})', text, re.I)
+        if (
+            incomplete
+            and complete is None
+            and not re.search(
+                rf'\bin {DURATION}\b|\b(?:in|at) [0-9+-]|\btomorrow at ', incomplete[1], re.I
+            )
+        ):
+            self.reminder_context = (incomplete[1], None, now)
+            return 'When should I remind you?'
+        if pending and pending[1] is None:
+            timing = re.sub(r'^make it ', '', text, flags=re.I)
+            if re.fullmatch(DURATION, timing, re.I):
+                timing = 'in ' + timing
+            if timing.lower().startswith(('in ', 'at ', 'tomorrow ', 'every day ')):
+                return self._save_followup(pending[0], timing, now)
+        if text.lower() == 'what about tomorrow':
+            if pending and pending[1]:
+                return (
+                    'Should I add a new reminder for tomorrow or replace the existing one? '
+                    'Give the task and time to add one.'
+                )
+            return 'What would you like me to remind you about tomorrow, and at what time?'
+        return None
+
+    def _clarify_hour(self, text: str, now: float) -> str | None:
+        ambiguity, self.ambiguous_time = self.ambiguous_time, None
+        if ambiguity and now - ambiguity[2] <= 90:
+            timing, label, _ = ambiguity
+            match = re.fullmatch(r'(?:([0-9]{1,2}) ?)?([ap]m)', text, re.I)
+            if match:
+                prefix, _, hour = timing.rpartition('at ')
+                timing = f'{prefix}at {match[1] or hour} {match[2]}'
+                return self._save_followup(label, timing, now)
+        return None
+
+    def _save_followup(self, label, timing, now):
+        try:
+            due, daily = parse_time(timing, self.config.local_time(now))
+        except AmbiguousTime as exc:
+            self.ambiguous_time = (exc.timing, label, now)
+            return str(exc)
+        except ValueError as exc:
+            self.reminder_context = (label, None, now)
+            return str(exc)
+        answer = self.companion.save_reminder(Reminder(label, due, daily))
+        self.reminder_context = (label, self.companion.last_reminder_id, now)
+        return answer
+
+    def _answer(self, text, speak=None):
+        if len(text) > 2000:
+            return 'Please shorten your request.'
+        normalized = normalize_command(text)
+        lower = normalized.lower()
+        if not text:
+            return 'I did not catch that.'
+        if lower == 'help':
+            return TEXT_HELP
+        if lower == 'end conversation':
+            self.reminder_context = None
+            self.ambiguous_time = None
+            return 'See you later!'
+        followup = self._reminder_followup(normalized)
+        if followup is not None:
+            return followup
+        memory_answer = self._memory_answer(text, lower)
+        if memory_answer is not None:
+            return memory_answer
+        command = self._companion_answer(normalized, lower)
+        if command is not None:
+            return command
+        return self._model_answer(text, speak)
+
+    def _memory_answer(self, text: str, lower: str) -> str | None:
+        if lower == 'what do you know about me':
+            return self._describe_facts(self.memory.facts(self.user_id))
+        intent = memory_intent(text)
+        match = re.fullmatch(r'remember ([\w -]{1,40}) = (.{1,200})', text, re.I)
+        if match:
+            intent = 'save', normalize_key(match[1]), match[2]
+        match = re.fullmatch(r'(recall|forget) ([\w -]{1,40})', text, re.I)
+        if intent is None and match:
+            intent = match[1].lower(), normalize_key(match[2]), None
+        if intent:
+            action, key, value = intent
+            if key.startswith('_'):
+                return 'That key is reserved for robot settings.'
+            if action == 'save' and not safe_fact(key, value):
+                return 'Please choose a short fact without credentials or secrets.'
+            if self.user_id is None:
+                return 'I need a recognized user to access personal memory.'
+            if action == 'save':
+                self.memory.remember(key, value, self.user_id)
+                return 'Remembered.'
+            if action == 'forget':
+                self.memory.forget(key, self.user_id)
+                return 'Forgotten.'
+            return self.memory.recall(key, self.user_id) or 'I have no saved value for that.'
+        return None
+
+    def _companion_answer(self, normalized: str, lower: str) -> str | None:
+        command = self.companion.command(normalized)
+        if command is not None:
+            if self.companion.last_reminder_id is not None:
+                self.reminder_context = (normalized, self.companion.last_reminder_id, self.clock())
+            return command
+        if lower in ('time', 'what time is it', 'what time is it?'):
+            return f'It is {spoken_time(self.config.local_time(self.clock()))}.'
+        return None
+
+    def _model_answer(self, text, speak):
+        facts = relevant_facts(self.memory.db, text, 10, self.user_id)
+        if facts and not self.provider:
+            return self._describe_facts(facts)
+        if self.provider:
+            history = self._provider_history(text)
+            self._prepare_provider(facts)
+            try:
+                if speak is not None:
+                    streamed = self._stream_reply(history, speak)
+                    if streamed is not None:
+                        return streamed
+                answer = validate_reply(self.provider.reply(history))
+                self.last_response_backend = getattr(
+                    self.provider,
+                    'last_backend',
+                    {LocalLLM: 'llama.cpp', Gemini: 'gemini'}.get(
+                        type(self.provider), 'custom provider'
+                    ),
+                )
+                return answer
+            except PROVIDER_ERRORS:
+                return self._offline(text, facts, unavailable=True)
+        return self._offline(text, facts)
+
+    def _stream_reply(self, history, speak):
+        local = (
+            self.provider
+            if isinstance(self.provider, LocalLLM)
+            else (self.provider.local if isinstance(self.provider, FallbackProvider) else None)
+        )
+        if isinstance(local, LocalLLM):
+            if isinstance(self.provider, FallbackProvider):
+                cloud_answer = self.provider.cloud_reply(history)
+                if cloud_answer:
+                    self.last_response_backend = 'gemini'
+                    return cloud_answer
+                local.prompt = self.provider.prompt
+            answer = speak_stream(local.reply_stream(history), speak)
+            self.last_response_backend = 'llama.cpp'
+            return answer
+        return None
+
+    def _provider_history(self, text):
+        keep = 2 * (self.config.history_turns - 1)
+        recent = self.history[-keep:] if keep else []
+        return [(role, value[:600]) for role, value in recent] + [('user', text)]
+
+    def _prepare_provider(self, facts):
+        if isinstance(self.provider, (Gemini, LocalLLM, FallbackProvider)):
+            self.provider.prompt = system_prompt(
+                self.name,
+                self.personality,
+                self.config.format_time(self.clock()),
+                [(k, v) for k, v in facts if safe_fact(k, v)],
+                self.memory.recall('_style') or '',
+            )
+
+    @property
+    def name(self) -> str:
+        return self.memory.recall('_name') or 'ROVER'
+
+    @property
+    def personality(self) -> str:
+        value = self.memory.recall('_personality')
+        return value if value in ('concise', 'playful') else 'friendly'
+
+    def _greeting(self, name=None):
+        suffix = f', {name}' if name else ''
+        return {
+            'friendly': f'Hi{suffix}!',
+            'concise': f'Hello{suffix}.',
+            'playful': f'Hey{suffix}! Happy to see you.',
+        }[self.personality]
+
+    def _offline(self, text, facts, unavailable=False):
+        if facts:
+            return self._describe_facts(facts)
+        name = self.memory.recall('name', self.user_id) if self.user_id else None
+        reply = self.smalltalk.reply(
+            normalize_command(text).lower(),
+            self.personality,
+            self.name,
+            name,
+            self._greeting(name),
+            self.config.local_time(self.clock()),
+        )
+        return 'My language model is unavailable. ' + reply if unavailable else reply

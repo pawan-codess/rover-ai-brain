@@ -2,8 +2,7 @@ import io
 import json
 
 from rover import Brain, Memory
-from runtime import LocalLLM
-from providers import speak_stream
+from rover.providers import LocalLLM, speak_stream
 
 
 def test_mock_stream_interrupted_after_first_sentence(monkeypatch):

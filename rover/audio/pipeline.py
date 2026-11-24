@@ -1,13 +1,11 @@
-"""Bounded half-duplex voice orchestration, with injectable audio backends."""
-import struct
 import queue
-import math
-from collections import deque
 import time
-from audit_tools import normalize_command
-from interfaces import Event, GestureDetected, TouchDetected, UserRecognized
 from enum import Enum
 from typing import Protocol
+
+from rover.audio.vad import AdaptiveEnergyVAD
+from rover.interfaces import Event, GestureDetected, TouchDetected, UserRecognized
+from rover.text_normalize import normalize_command
 
 
 class State(str, Enum):
@@ -26,42 +24,22 @@ class TextToSpeech(Protocol):
     def speak(self, text: str) -> None: ...
 
 
-def energy_vad(frame: bytes, threshold: int = 500) -> bool:
-    """Baseline amplitude detector, not a learned speech classifier."""
-    if not frame or len(frame) % 2:
-        return False
-    return sum(x[0] ** 2 for x in struct.iter_unpack('<h', frame)) >= threshold ** 2 * (len(frame) // 2)
-
-
-class AdaptiveEnergyVAD:
-    """Estimate an ambient RMS floor from six quiet idle frames (~480 ms)."""
-
-    def __init__(self, base_threshold=500):
-        if not 100 <= base_threshold <= 3000:
-            raise ValueError('Invalid energy threshold.')
-        self.base = base_threshold
-        self.samples = deque(maxlen=6)
-        self.threshold = self.base
-
-    def observe_ambient(self, frame):
-        rms = math.sqrt(sum(x[0] ** 2 for x in struct.iter_unpack('<h', frame)) / (len(frame) // 2))
-        # Exclude loud transients and use the quieter half of observed frames.
-        if rms <= 1000:
-            self.samples.append(rms)
-        if len(self.samples) == self.samples.maxlen:
-            levels = sorted(self.samples)
-            self.threshold = max(self.base, min(3000, round(3 * levels[2])))
-
-    def __call__(self, frame):
-        return energy_vad(frame, self.threshold)
-
-    def reset(self):
-        self.samples.clear()
-        self.threshold = self.base
-
-
 class VoicePipeline:
-    def __init__(self, brain, stt, tts, wake, vad=None, silence_frames=10, max_frames=150, *, on_state=None, activation_gesture="wave", followup_seconds=8, clock=time.monotonic):
+    def __init__(
+        self,
+        brain,
+        stt,
+        tts,
+        wake,
+        vad=None,
+        silence_frames=10,
+        max_frames=150,
+        *,
+        on_state=None,
+        activation_gesture='wave',
+        followup_seconds=8,
+        clock=time.monotonic,
+    ):
         if not 0 < silence_frames <= max_frames:
             raise ValueError('Invalid frame limits')
         self.brain, self.stt, self.tts = brain, stt, tts
@@ -110,7 +88,8 @@ class VoicePipeline:
             self.speak_idle(greeting)
         if self.state == State.IDLE and (
             isinstance(event, TouchDetected)
-            or isinstance(event, GestureDetected) and event.name == self.activation_gesture
+            or isinstance(event, GestureDetected)
+            and event.name == self.activation_gesture
         ):
             self.set_state(State.LISTENING)
 
@@ -126,13 +105,15 @@ class VoicePipeline:
         self.quiet = 0
         self.heard = False
         self.followup_until = None
-        if hasattr(self.vad, 'reset') and not (keep_ambient and isinstance(self.vad, AdaptiveEnergyVAD)):
+        if hasattr(self.vad, 'reset') and not (
+            keep_ambient and isinstance(self.vad, AdaptiveEnergyVAD)
+        ):
             self.vad.reset()
         if hasattr(self.wake, 'reset'):
             self.wake.reset()
         self.set_state(State.IDLE)
 
-    def feed(self, frame: bytes):
+    def feed(self, frame: bytes) -> str | None:
         if len(frame) != 2560:
             raise ValueError('Expected 80 ms of 16 kHz mono PCM16')
         if self.state == State.IDLE:
@@ -143,7 +124,11 @@ class VoicePipeline:
             return None
         if self.state != State.LISTENING:
             return None
-        if self.followup_until is not None and not self.heard and self.clock() >= self.followup_until:
+        if (
+            self.followup_until is not None
+            and not self.heard
+            and self.clock() >= self.followup_until
+        ):
             self.reset_capture()
             return self.feed(frame)
         self.frames.append(frame)
@@ -156,9 +141,12 @@ class VoicePipeline:
             if len(self.frames) > 2:
                 self.frames.pop(0)
             return None
-        reopen = False
         if self.quiet < self.silence_frames and len(self.frames) < self.max_frames:
             return None
+        return self._finish_turn()
+
+    def _finish_turn(self) -> str | None:
+        reopen = False
         try:
             if not self.heard:
                 return None
@@ -181,7 +169,14 @@ class VoicePipeline:
                 answer = self.brain.respond(text)
             if not spoke:
                 speak_chunk(answer)
-            reopen = normalize_command(text).lower() not in ('stop moving', 'goodbye', 'bye', 'see you', 'good night', 'end conversation')
+            reopen = normalize_command(text).lower() not in (
+                'stop moving',
+                'goodbye',
+                'bye',
+                'see you',
+                'good night',
+                'end conversation',
+            )
             return answer
         finally:
             self.reset_capture(keep_ambient=bool(reopen and self.followup_seconds))

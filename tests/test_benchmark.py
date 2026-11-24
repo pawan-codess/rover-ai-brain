@@ -1,7 +1,7 @@
 import struct
 import wave
 
-from benchmark_pipeline import FixtureSTT, benchmark
+from tools.benchmark import FixtureSTT, benchmark
 
 
 def test_benchmark_labels_simulated_stages(tmp_path):

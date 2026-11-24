@@ -1,7 +1,7 @@
-from interfaces import TouchDetected, UserRecognized
 from rover import Brain, Memory
-from sim_controller import SimController
-from voice import State, VoicePipeline
+from rover.audio.pipeline import State, VoicePipeline
+from rover.interfaces import TouchDetected, UserRecognized
+from rover.sim_controller import SimController
 
 
 def test_recognition_events_and_safety():
