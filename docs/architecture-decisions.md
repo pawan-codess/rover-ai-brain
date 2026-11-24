@@ -1,8 +1,8 @@
 # Architecture decisions
-- Cloud-first: Pi 4 4 GB shares resources with vision, so cloud inference is optional and lightweight rules are the default. Local llama.cpp is optional; actual resource measurements pending.
-- SQLite: low dependency persistent memory and reminders; single owning thread avoids cross-thread connection errors. Database is not encrypted.
-- Vosk and eSpeak: offline speech candidates; eSpeak generation verified, Vosk not verified. Piper and Whisper remain alternatives if quality and resource measurements justify migration.
-- openWakeWord: candidate for local wake activation; actual model load not verified. Energy VAD is an amplitude baseline and may misclassify background noise.
-- Half duplex: avoid listening during speech. No full-duplex interruption guarantee.
-- Deterministic command allowlist: no LLM outputs are executed. Physical movement requires independent safety controller enforcement. No controller connected.
-- Benchmark tool: actual backend calls are opt-in, not simulated by the verification script. Human review of transcripts and wake hits is required.
+
+- **Shared compute.** Use optional Gemini to offload inference from the Pi 4. The cloud circuit breaker backs off for 60 seconds after three failures. A configured loopback llama.cpp server is next. Deterministic reminders, time, memory and motion validation run before provider selection.
+- **Bounded context.** SQLite stores pairs of user and model messages in order and prunes by profile and globally. UTC epoch timestamps preserve ordering and scheduling. A fixed offset converts dates and times for display and parsing. Relevant personal facts are lexical matches, supplied to the model as quoted untrusted data.
+- **Recognition.** The proposal specifies Whisper. ROVER offers faster-whisper CPU INT8 with local tiny.en and base.en candidates. Vosk remains the suggested low-footprint first option because it supports a small offline model and the current capture rate. Tiny.en trades recognition quality for less model computation. Base.en may improve recognition at higher CPU and RAM cost. Evaluate Nepali-accented English using the same consented recordings across backends. This version makes no comparative latency, RAM or accuracy claim for the Pi.
+- **Audio.** Adaptive RMS VAD estimates the quieter portion of about 480 ms of suitable idle frames and raises the threshold to three times the noise estimate within bounds. Loud transients are excluded. Steady background sounds and quiet speech can still confuse amplitude-based detection. Optional Silero is a trained desktop VAD and still imports PyTorch with its ONNX backend.
+- **Streaming.** Local voice inference parses bounded SSE deltas and sends sentence-sized text to eSpeak or Piper. On interruption it retains the delivered prefix and drops unfinished text. Text mode uses the full-response endpoint. Benchmark before claiming a latency improvement.
+- **Physical isolation.** LLM output goes to text or TTS. Exact normalized user commands may request an allowlisted action. The independent controller owns execution and safety decisions.

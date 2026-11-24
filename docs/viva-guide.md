@@ -1,19 +1,13 @@
-# ROVER AI brain: viva guide
+# Viva guide
 
-## Architecture
-Microphone -> wake detector -> energy VAD -> buffered PCM -> STT -> Brain -> deterministic commands or LLM -> TTS. SQLite stores explicit memory and reminders. The voice pipeline serializes listening, transcription, thinking and speaking. Local and cloud model providers are optional.
+**Describe one turn.** A wake word or teammate event opens bounded microphone capture. Adaptive frame energy detects activity and trailing silence. STT converts PCM into text. The brain handles deterministic requests or asks a configured model. The voice pipeline pauses the microphone during processing and playback, then briefly listens again.
 
-## Questions
-**Why Raspberry Pi 4?** Affordable shared edge computer. CPU and RAM are limited, so cloud inference and local deterministic commands reduce load. Actual target performance still needs measurement.
+**How are a reminder and conversation different?** Reminder deadlines are UTC epoch values. The parser converts local clock requests using the configured fixed timezone offset. Daily reminders advance to the first future scheduled occurrence after acknowledgement. User/model messages are bounded SQLite pairs. Personal facts are separate key/value records.
 
-**How is memory different from conversation history?** History is a bounded in-memory list of user/model turns. SQLite persists explicit key/value facts and reminders. Facts are not automatically inserted into LLM prompts.
+**What happens when the internet fails?** After errors Gemini gives way to configured loopback inference. Three consecutive cloud failures trigger a 60-second cooldown. Offline rules still support small talk, memory, reminders, and time. Deterministic controls remain independent of model responses.
 
-**How is motion controlled?** Only an allowlisted command can request a controller action. The independent controller must validate safety at execution time. No actual motor controller exists in this repository.
+**Why keep three STT candidates?** A small Vosk model gives the Pi team a starting point. Faster-whisper allows testing tiny.en and base.en against the original proposal with CPU INT8 and explicit local model files. Compare recognition quality, latency, and memory with camera and vision running on target hardware.
 
-**How does VAD work?** The current detector compares frame energy against a threshold. It is lightweight but not a learned speech classifier.
+**What can be demonstrated today?** Demonstrate persistence, natural reminders, the browser demo and the controller simulator. Show the exact test results and distinguish recorded-audio backend inference from live devices. See the validation and benchmark documents for measured host evidence.
 
-**What happens offline?** Time, explicit memory, reminders and permitted commands work without cloud access. Optional llama.cpp can serve local conversations once installed.
-
-**What is verified?** Twenty-two local tests passed; real eSpeak WAV output was generated on Linux x86_64. Vosk, wake models, cloud/local inference, microphone playback and Pi performance are not verified. Mock tests are not hardware evidence.
-
-**How to demonstrate?** Run the text CLI and demonstrate remember/recall, reminders and disconnected-motion refusal. Use verify_models.py for backend checks after installing models. Disclose AI assistance accurately according to university policy.
+**What did AI assist with?** Codex assisted with repository changes, tests, documentation, and verification. Describe your own design decisions, review, integration, and experiment results according to your university’s disclosure rules.

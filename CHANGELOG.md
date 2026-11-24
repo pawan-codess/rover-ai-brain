@@ -24,3 +24,12 @@
 ## Verification and preliminary audit
 - Add command aliases and input/output safeguards.
 - Add actual backend checks, measured host benchmarks and technical documentation.
+
+## Conversational brain v2
+
+- Use Nepal time by default and support natural and recurring reminders.
+- Persist bounded, isolated history and personal facts with legacy SQLite migration.
+- Add teammate events, display state callbacks, and a fail-closed controller simulator.
+- Add opt-in cloud and local fallback, a cloud circuit breaker, local voice streaming, and follow-up listening.
+- Persist identity and personality, separate speech settings and audio dependencies, and offer local faster-whisper.
+- Serialize CLI prompts, expose help, add WAV benchmarking, and record model and integration evidence.

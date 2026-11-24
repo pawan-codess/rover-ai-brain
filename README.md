@@ -1,33 +1,57 @@
 # ROVER AI Brain
 
-Early Member 3 prototype for a Raspberry Pi tabletop companion. Python 3.11+; no runtime third-party packages.
+ROVER is the Member 3 software for a Raspberry Pi 4 tabletop companion. Its Python 3.11 core uses only the standard library. Text mode, reminders, memory, and the simulator work offline.
 
-Run `python rover.py` for offline text mode. Commands: `time`, `remember color = blue`, `recall color`, `forget color`, `quit`. Hardware requests do not actuate motors. Do not enter sensitive information into memory; SQLite is not encrypted.
+## Start
 
-Optional online mode: set GEMINI_API_KEY and ROVER_MODEL (a supported model name) in your environment, then run `python rover.py --online`. Live API integration is not tested and may incur charges. Text conversation is sent to the provider.
+```sh
+python rover.py
+python demo.py
+python sim_demo.py
+python -m pytest -q
+```
 
-Tests: install pytest, then run `python -m pytest -q`.
+Install pytest to run tests, or use `python install.py` to create a repository-local test environment. The browser demo runs at `http://127.0.0.1:8765` and calls the actual Python brain using temporary storage. Browser speech comes from the browser. The controller simulator uses synthetic audio and logs requests without touching hardware.
 
-Voice, wake word, VAD, reminders, local inference and physical integration are pending. See PROJECT_STATUS.md.
+Enter `help` for commands. Try `My favorite food is momo`, `Remind me to study`, `Make it 10 minutes`, `Every day at 8 am remind me to stretch`, `Call yourself Milo`, and `Who are you?`. `What about tomorrow?` asks for clarification before changing anything. List and cancel reminders by ID. On restart, an overdue daily reminder is delivered once before it resumes its normal schedule. Medication reminders are convenience features. Use a medically reliable alarm for critical schedules and consult a clinician for medical advice.
 
-Voice orchestration prototype: `voice.VoicePipeline` accepts 80 ms, 16 kHz mono PCM16 frames with injectable wake, STT and TTS backends. The default energy detector is a baseline, not a trained VAD. Real audio adapters and microphone integration remain pending. Five synthetic-audio tests were executed successfully.
+The CLI prints an asynchronous reminder on a fresh line while you type. The line editor may leave the prompt above the reminder. Your pending input remains active.
 
-## Optional voice mode (experimental)
-Use Python 3.11, install requirements-voice.txt and eSpeak plus PortAudio (Debian/Pi OS: espeak and libportaudio2). Obtain a small English model from https://alphacephei.com/vosk/models and extract it. Download openWakeWord assets with `python -c "from openwakeword.utils import download_models; download_models()"`. Run `python voice_cli.py --vosk-model /path/to/model` and say Hey Jarvis, pause, then speak. For custom wake model pass --wake-model /path/to/model.onnx. Online mode is opt-in. Real microphone, Vosk and wake model have not yet been verified. eSpeak is an intentionally lightweight fallback; Piper remains a possible upgrade. Use --espeak with the executable path if necessary. Dependencies have not been installed or resolved on target hardware yet.
+## Settings and privacy
 
-## Companion commands
-Try `remind me in 2 minutes to study`, `list reminders`, `cancel reminder 1`, `personality playful`, `look left` or `stop moving`. Reminders persist in SQLite and the text CLI checks due reminders before each input prompt; it does not yet notify while blocked on input or in voice mode. Personality applies to the Gemini prompt. A controller adapter must enforce safety atomically; no physical controller is supplied. The wake model default uses the `hey_jarvis` identifier; live model loading still requires verification.
+| Environment variable | Default | Behavior |
+|---|---:|---|
+| `ROVER_DB` | `rover.db` | SQLite database path |
+| `ROVER_UTC_OFFSET_MINUTES` | 345 | Fixed local offset, UTC+05:45 for Nepal |
+| `ROVER_HISTORY_TURNS` | 6 | Maximum conversation context, from 1 to 20 turns |
+| `ROVER_HISTORY_RETENTION` | 100 | Stored turns per profile, from 0 to 500. Set 0 for RAM-only history going forward |
+| `ROVER_FOLLOWUP_SECONDS` | 8 | Voice follow-up window, from 0 to 30 seconds |
+| `ROVER_LOCAL_PORT` | 8080 | Loopback llama.cpp port |
+| `ROVER_CLOUD_TIMEOUT` / `ROVER_LOCAL_TIMEOUT` | 6 / 8 | Provider socket timeouts in seconds |
 
-## Runtime improvements
-Text reminders are polled every 250 ms while waiting for input. Voice reminders are delivered at idle frame boundaries, with capture paused during playback. Both may be delayed by an active conversation or unavailable audio. Failed delivery is not acknowledged. Optional local inference: start a compatible llama.cpp server bound to loopback and use `python rover.py --local` or `python voice_cli.py --local --vosk-model PATH`. The adapter is tested with mocked responses; actual model inference is not verified. See deployment/README.md for Pi instructions.
+The SQLite database is **unencrypted**. CLI sessions start on the local default profile. Face-recognition integrations select the active profile. The default profile owns migrated facts and reminders. `Clear history` clears the active profile’s conversation turns. Use `Forget my favorite food` to delete a saved fact. A forgotten fact can still appear in earlier conversation turns until those turns age out or you clear history. Turning off persistence leaves existing rows on disk. Legacy records remain in the original table for compatibility.
 
-## Verification and documentation
-Run `python verify_models.py` for real eSpeak generation and offline command timing. Optional `--vosk-model PATH --speech-wav FILE`, `--wake-model MODEL --wake-wav FILE --negative-wav FILE`, `--local-port 8080` and explicit `--cloud` exercise actual backends when installed. Use only consented audio and review outputs manually; a successful call does not prove accuracy. See docs/architecture-decisions.md, docs/security-review.md, docs/benchmark-results.md and docs/viva-guide.md.
+Cloud inference sends recent conversation text and relevant facts to Gemini. Keep secrets out of conversation. Cloud is opt-in and may incur charges. Set `GEMINI_API_KEY` and `ROVER_MODEL` before using `--online`. Use `--local` for a loopback llama.cpp server. Both flags enable fallback from Gemini to local inference, then to offline rules. Supplying neither flag makes no model requests.
 
-## Experimental neural voice and reviewer demo
-Install requirements-neural.txt in a compatible environment, download a licensed Piper voice with its JSON configuration, and use voice_cli.py --vosk-model PATH --piper-model VOICE.onnx --silero. Piper and Silero adapters are optional and not yet live-tested. Start the offline browser demo with python demo.py and open http://127.0.0.1:8765. Demo memory is temporary, and browser speech is not Piper. Natural memory phrases include 'Remember my name is Alex' and 'What is my name?'. Offline lexical retrieval matches saved keys; no stored facts are automatically sent to cloud providers.
+## Voice mode
 
-## Automated installation
-Run `python install.py` for core tests and demo, or `python install.py --neural --wake-assets` for optional audio packages. See [model validation](docs/model-validation.md) for live test configuration. Model files and OS audio dependencies remain separate prerequisites.
+Use Python 3.11. Install system eSpeak and PortAudio where required and choose the relevant profiles in [model validation](docs/model-validation.md).
 
-Medication reminders are convenience features. Use a medically reliable alarm for critical schedules and consult a clinician for medical advice.
+```sh
+python voice_cli.py --vosk-model /path/to/vosk
+python voice_cli.py --whisper-model /path/to/whisper-tiny.en --whisper-threads 2
+```
+
+Say **Hey Jarvis** with the default wake model, then speak. After the reply, speak again during the follow-up window. `Goodbye` ends the conversation and `stop` continues to request the controller’s stop action while also ending the conversation window. Voice input and playback run half-duplex.
+
+Use `--piper-model /path/to/voice.onnx` and provide its adjacent `.onnx.json` file. `--espeak-voice en` and `--espeak-rate 175` change eSpeak output. `Personality playful` affects wording and greetings. `Style Use short rhymes` supplies a bounded tone preference to model prompts.
+
+## Project documents
+
+- [Teammate integration](docs/teammate-integration.md)
+- [Architecture decisions](docs/architecture-decisions.md)
+- [Privacy and safety](docs/security-review.md)
+- [Verification and manual checks](docs/model-validation.md)
+- [Benchmarks](docs/benchmark-results.md)
+- [Raspberry Pi deployment](deployment/README.md)
+- [Viva guide](docs/viva-guide.md)
