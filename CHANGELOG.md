@@ -15,3 +15,8 @@
 ## Companion capabilities
 - Add persistent reminder commands, personality presets and safety-controller request interface.
 - Adjust wake model identifier and preserve user-first LLM history.
+
+## Runtime and deployment
+- Poll due reminders during idle input and audio states.
+- Add optional localhost inference provider and tests.
+- Add Raspberry Pi deployment and verification guide.

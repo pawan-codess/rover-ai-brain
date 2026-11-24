@@ -7,6 +7,7 @@ import urllib.request
 import json
 from datetime import datetime
 from companion import Companion
+from runtime import LocalLLM, text_loop
 
 
 class Memory:
@@ -76,7 +77,7 @@ class Brain:
         self.history.append(('user', text))
         if self.provider:
             try:
-                if isinstance(self.provider, Gemini):
+                if isinstance(self.provider, (Gemini, LocalLLM)):
                     style = self.memory.recall('_personality')
                     self.provider.personality = style if style in ('friendly', 'concise', 'playful') else 'friendly'
                 answer = self.provider.reply(self.history[-11:])
@@ -92,20 +93,16 @@ class Brain:
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--db', default='rover.db')
-    parser.add_argument('--online', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--online', action='store_true')
+    mode.add_argument('--local', action='store_true')
+    parser.add_argument('--local-port', type=int, default=8080)
     args = parser.parse_args()
-    provider = Gemini(os.environ['GEMINI_API_KEY'], os.environ['ROVER_MODEL']) if args.online else None
+    provider = Gemini(os.environ['GEMINI_API_KEY'], os.environ['ROVER_MODEL']) if args.online else LocalLLM(args.local_port) if args.local else None
     memory = Memory(args.db)
     brain = Brain(memory, provider)
     try:
-        while True:
-            for reminder_id, label in brain.companion.due():
-                print('ROVER reminder:', label)
-                brain.companion.acknowledge(reminder_id)
-            text = input('You: ')
-            if text.strip().lower() in ('exit', 'quit'):
-                break
-            print('ROVER:', brain.respond(text))
+        text_loop(brain)
     except (EOFError, KeyboardInterrupt):
         pass
     finally:

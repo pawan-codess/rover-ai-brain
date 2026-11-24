@@ -17,3 +17,6 @@ Use Python 3.11, install requirements-voice.txt and eSpeak plus PortAudio (Debia
 
 ## Companion commands
 Try `remind me in 2 minutes to study`, `list reminders`, `cancel reminder 1`, `personality playful`, `look left` or `stop moving`. Reminders persist in SQLite and the text CLI checks due reminders before each input prompt; it does not yet notify while blocked on input or in voice mode. Personality applies to the Gemini prompt. A controller adapter must enforce safety atomically; no physical controller is supplied. The wake model default uses the `hey_jarvis` identifier; live model loading still requires verification.
+
+## Runtime improvements
+Text reminders are polled every 250 ms while waiting for input. Voice reminders are delivered at idle frame boundaries, with capture paused during playback. Both may be delayed by an active conversation or unavailable audio. Failed delivery is not acknowledged. Optional local inference: start a compatible llama.cpp server bound to loopback and use `python rover.py --local` or `python voice_cli.py --local --vosk-model PATH`. The adapter is tested with mocked responses; actual model inference is not verified. See deployment/README.md for Pi instructions.

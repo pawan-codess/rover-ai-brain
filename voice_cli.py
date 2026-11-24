@@ -4,6 +4,7 @@ import os
 from audio_backends import VoskSTT, EspeakTTS, OpenWake, run_microphone
 from rover import Brain, Memory, Gemini
 from voice import VoicePipeline
+from runtime import LocalLLM
 
 
 def main():
@@ -12,9 +13,12 @@ def main():
     parser.add_argument('--wake-model', default='hey_jarvis')
     parser.add_argument('--espeak', default='espeak')
     parser.add_argument('--db', default='rover.db')
-    parser.add_argument('--online', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--online', action='store_true')
+    mode.add_argument('--local', action='store_true')
+    parser.add_argument('--local-port', type=int, default=8080)
     args = parser.parse_args()
-    provider = Gemini(os.environ['GEMINI_API_KEY'], os.environ['ROVER_MODEL']) if args.online else None
+    provider = Gemini(os.environ['GEMINI_API_KEY'], os.environ['ROVER_MODEL']) if args.online else LocalLLM(args.local_port) if args.local else None
     memory = Memory(args.db)
     try:
         pipeline = VoicePipeline(Brain(memory, provider), VoskSTT(args.vosk_model), EspeakTTS(args.espeak), OpenWake(args.wake_model))

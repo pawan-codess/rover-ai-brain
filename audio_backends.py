@@ -57,6 +57,7 @@ class OpenWake:
 def run_microphone(pipeline):
     import sounddevice as sd
     from voice import State
+    from runtime import deliver_due
     # Pause capture before transcription and playback; reopen to discard stale audio.
     original = pipeline.stt
     stream = sd.RawInputStream(samplerate=16000, channels=1, dtype='int16', blocksize=1280)
@@ -70,6 +71,15 @@ def run_microphone(pipeline):
     try:
         stream.start()
         while True:
+            if pipeline.state == State.IDLE and pipeline.brain.companion.due():
+                stream.abort()
+                try:
+                    deliver_due(pipeline.brain.companion, lambda label: pipeline.tts.speak('Reminder: ' + label))
+                finally:
+                    if hasattr(pipeline.wake, 'reset'):
+                        pipeline.wake.reset()
+                    time.sleep(0.15)
+                    stream.start()
             frame, overflow = stream.read(1280)
             if overflow:
                 raise RuntimeError('Microphone overflow; restart voice mode')
