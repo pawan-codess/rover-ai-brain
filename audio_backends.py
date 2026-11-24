@@ -3,10 +3,13 @@ import json
 import re
 import subprocess
 import time
+from pathlib import Path
 
 
 class VoskSTT:
     def __init__(self, model_path):
+        if not Path(model_path).is_dir():
+            raise ValueError(f'Vosk model directory is missing: {model_path}')
         from vosk import Model, KaldiRecognizer
         self.model = Model(model_path)
         self.recognizer = KaldiRecognizer
@@ -19,6 +22,26 @@ class VoskSTT:
                 parts.append(json.loads(recognizer.Result()).get('text', ''))
         parts.append(json.loads(recognizer.FinalResult()).get('text', ''))
         return ' '.join(filter(None, parts))
+
+
+class WhisperSTT:
+    def __init__(self, model_path, threads=2):
+        if not 1 <= threads <= 16:
+            raise ValueError('Whisper threads must be between 1 and 16.')
+        path = Path(model_path).resolve()
+        for filename in ('model.bin', 'config.json', 'tokenizer.json'):
+            if not (path / filename).is_file():
+                raise ValueError(f'Whisper model is missing {filename} in {path}.')
+        from faster_whisper import WhisperModel
+        self.model = WhisperModel(str(path), device='cpu', compute_type='int8',
+                                  cpu_threads=threads, local_files_only=True)
+
+    def transcribe(self, pcm):
+        import numpy as np
+        samples = np.frombuffer(pcm, dtype='<i2').astype(np.float32) / 32768
+        segments, _ = self.model.transcribe(samples, language='en', beam_size=1,
+                                            condition_on_previous_text=False)
+        return ' '.join(segment.text.strip() for segment in segments).strip()
 
 
 class EspeakTTS:
@@ -75,6 +98,7 @@ def run_microphone(pipeline):
     pipeline.stt = PausingSTT()
     try:
         stream.start()
+        overflows = 0
         while True:
             if pipeline.state == State.IDLE and not pipeline.events.empty():
                 stream.abort()
@@ -91,7 +115,14 @@ def run_microphone(pipeline):
                     stream.start()
             frame, overflow = stream.read(1280)
             if overflow:
-                raise RuntimeError('Microphone overflow; restart voice mode')
+                overflows += 1
+                pipeline.reset_capture()
+                if overflows >= 3:
+                    raise RuntimeError('Repeated microphone overflow. Close other audio apps and retry.')
+                stream.abort()
+                stream.start()
+                continue
+            overflows = 0
             try:
                 pipeline.feed(bytes(frame))
             finally:

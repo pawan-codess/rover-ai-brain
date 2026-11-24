@@ -1,6 +1,8 @@
 """Bounded half-duplex voice orchestration, with injectable audio backends."""
 import struct
 import queue
+import math
+from collections import deque
 import time
 from audit_tools import normalize_command
 from interfaces import Event, GestureDetected, TouchDetected
@@ -31,12 +33,40 @@ def energy_vad(frame: bytes, threshold: int = 500) -> bool:
     return sum(x[0] ** 2 for x in struct.iter_unpack('<h', frame)) >= threshold ** 2 * (len(frame) // 2)
 
 
+class AdaptiveEnergyVAD:
+    """Estimate an ambient RMS floor from six quiet idle frames (~480 ms)."""
+
+    def __init__(self, base_threshold=500):
+        if not 100 <= base_threshold <= 3000:
+            raise ValueError('Invalid energy threshold.')
+        self.base = base_threshold
+        self.samples = deque(maxlen=6)
+        self.threshold = self.base
+
+    def observe_ambient(self, frame):
+        rms = math.sqrt(sum(x[0] ** 2 for x in struct.iter_unpack('<h', frame)) / (len(frame) // 2))
+        # Exclude loud transients and use the quieter half of observed frames.
+        if rms <= 1000:
+            self.samples.append(rms)
+        if len(self.samples) == self.samples.maxlen:
+            levels = sorted(self.samples)
+            self.threshold = max(self.base, min(3000, round(3 * levels[2])))
+
+    def __call__(self, frame):
+        return energy_vad(frame, self.threshold)
+
+    def reset(self):
+        self.samples.clear()
+        self.threshold = self.base
+
+
 class VoicePipeline:
-    def __init__(self, brain, stt, tts, wake, vad=energy_vad, silence_frames=10, max_frames=150, *, on_state=None, activation_gesture="wave", followup_seconds=8, clock=time.monotonic):
+    def __init__(self, brain, stt, tts, wake, vad=None, silence_frames=10, max_frames=150, *, on_state=None, activation_gesture="wave", followup_seconds=8, clock=time.monotonic):
         if not 0 < silence_frames <= max_frames:
             raise ValueError('Invalid frame limits')
         self.brain, self.stt, self.tts = brain, stt, tts
-        self.wake, self.vad = wake, vad
+        self.wake = wake
+        self.vad = vad if vad is not None else AdaptiveEnergyVAD()
         self.silence_frames, self.max_frames = silence_frames, max_frames
         if not 0 <= followup_seconds <= 30:
             raise ValueError('Invalid follow-up duration')
@@ -83,12 +113,12 @@ class VoicePipeline:
         ):
             self.set_state(State.LISTENING)
 
-    def reset_capture(self):
+    def reset_capture(self, *, keep_ambient=False):
         self.frames.clear()
         self.quiet = 0
         self.heard = False
         self.followup_until = None
-        if hasattr(self.vad, 'reset'):
+        if hasattr(self.vad, 'reset') and not (keep_ambient and isinstance(self.vad, AdaptiveEnergyVAD)):
             self.vad.reset()
         if hasattr(self.wake, 'reset'):
             self.wake.reset()
@@ -100,6 +130,8 @@ class VoicePipeline:
         if self.state == State.IDLE:
             if self.wake(frame):
                 self.set_state(State.LISTENING)
+            elif hasattr(self.vad, 'observe_ambient'):
+                self.vad.observe_ambient(frame)
             return None
         if self.state != State.LISTENING:
             return None
@@ -144,7 +176,7 @@ class VoicePipeline:
             reopen = normalize_command(text).lower() not in ('stop moving', 'goodbye', 'end conversation')
             return answer
         finally:
-            self.reset_capture()
+            self.reset_capture(keep_ambient=bool(reopen and self.followup_seconds))
             if reopen and self.followup_seconds:
                 self.followup_until = self.clock() + self.followup_seconds
                 self.set_state(State.LISTENING)
