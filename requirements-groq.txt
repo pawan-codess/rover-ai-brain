@@ -1,0 +1,2 @@
+# Optional official Groq client, required only for Groq cloud mode.
+groq>=1.7,<2
