@@ -11,3 +11,6 @@ Tests: install pytest, then run `python -m pytest -q`.
 Voice, wake word, VAD, reminders, local inference and physical integration are pending. See PROJECT_STATUS.md.
 
 Voice orchestration prototype: `voice.VoicePipeline` accepts 80 ms, 16 kHz mono PCM16 frames with injectable wake, STT and TTS backends. The default energy detector is a baseline, not a trained VAD. Real audio adapters and microphone integration remain pending. Five synthetic-audio tests were executed successfully.
+
+## Optional voice mode (experimental)
+Use Python 3.11, install requirements-voice.txt and eSpeak plus PortAudio (Debian/Pi OS: espeak and libportaudio2). Obtain a small English model from https://alphacephei.com/vosk/models and extract it. Download openWakeWord assets with `python -c "from openwakeword.utils import download_models; download_models()"`. Run `python voice_cli.py --vosk-model /path/to/model` and say Hey Jarvis, pause, then speak. For custom wake model pass --wake-model /path/to/model.onnx. Online mode is opt-in. Real microphone, Vosk and wake model have not yet been verified. eSpeak is an intentionally lightweight fallback; Piper remains a possible upgrade. Use --espeak with the executable path if necessary. Dependencies have not been installed or resolved on target hardware yet.
