@@ -37,3 +37,8 @@ small offline starting point. The proposal's Whisper option runs CPU INT8; compa
 for accuracy and resource use, including Nepali-accented speech. Local voice streams complete phrases
 and saves the delivered prefix if interrupted. The standard-library terminal can leave the input
 prompt above an asynchronous reminder.
+
+The voice state callback also reports happy or supportive expressions for explicit user mood
+phrases, conversation ending, and errors. OLED consumers can map happy, sad, listening, thinking
+and speaking to the existing expression names. Idle, ending and error have no controller action
+and can use display-only treatments. The brain never sends a movement request from these states.

@@ -119,3 +119,43 @@ Add `--piper-model` and, only with authorization, `--online`. Compare the same c
 base.en. Use Windows Task Manager for process CPU and memory during the run. Benchmark output covers
 initialization, synthesis and response readiness. Time to first audible playback requires a device
 measurement. Keep recordings and keys out of Git.
+
+### Interaction diagnostics and male voices
+
+To add the preferred voice without reinstalling Whisper or deleting the existing voice:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -InstallVoice
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -VerboseAudio
+```
+
+Pass `-Voice en_US-ryan-low`, `-Voice en_GB-alan-low`, or `-Voice en_US-ljspeech-medium` to
+select a voice. Pass the same selection to `-InstallVoice` and then `-SampleVoice` to save
+a WAV with the same audition sentence in the local model directory. Ryan medium needs Piper
+1.5 or later. The default uses an existing LJSpeech installation until Ryan is installed.
+Ryan medium is 63.2 MB and 22.05 kHz. Ryan low and Alan low are both 63.1 MB and 16 kHz.
+Their lower sample rate makes them useful Pi comparison candidates, with runtime and perceived
+quality still to be measured. The Ryan cards list CC BY-NC-SA 4.0 for the training dataset.
+See [Ryan medium](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ryan/medium/MODEL_CARD),
+[Ryan low](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ryan/low/MODEL_CARD),
+and [Alan low](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_GB/alan/low/MODEL_CARD)
+for terms. Cloud TTS would add an external dependency, network latency, and possible charges.
+
+Normal diagnostics show stages, speech, replies, and fallback without frame logs or new files.
+Verbose mode adds wake score and inference time for the triggering frame and VAD context.
+At the default `-WakeThreshold 0.5`, test repeated wake and background speech before adjusting
+in small increments. A higher score threshold favors fewer false wakes. The default initial
+wait is about three seconds, independent of `-EndpointMs 800`; try 640 only if natural pauses
+remain intact. Endpoint and `-MinSpeechMs` use 80 ms increments. Adjust `-VadThreshold` if speech
+is consistently rejected, and `-FollowupSeconds 8` to suit conversation cadence. The optional
+`-WakeBeep` pauses the microphone. Wait for the chime to end before speaking.
+
+The first device-write timing is a software proxy; the acoustic onset also includes output
+buffering and hardware delay. Stream read time excludes time spent playing prior chunks;
+stream wall time can include that playback. Gemini voice uses
+[streamGenerateContent](https://ai.google.dev/api/generate-content#method:-models.streamgeneratecontent)
+and keeps the portion already spoken on interruption. Compare laptop stage timings under the same
+device, model and noise conditions. A simulated turn and hosted recordings cannot establish laptop
+or Pi latency. To check sustained conversation, ask the Einstein follow-ups, pause during a
+sentence, try a quiet turn, say goodbye, then wait through an unanswered wake. Also check for
+speaker feedback and provider fallback with internet disconnected.

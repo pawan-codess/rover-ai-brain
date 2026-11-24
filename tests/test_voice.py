@@ -189,3 +189,35 @@ def test_mock_empty_transcription_reports_and_recovers():
     assert 'no transcript' in events
     assert not p.tts.spoken
     assert p.state == State.IDLE
+
+
+def test_mock_noisy_room_allows_short_pause_and_trims_trailing_silence():
+    ambient = struct.pack('<h', 250) * 1280
+    quiet_speech = struct.pack('<h', 850) * 1280
+    heard = []
+
+    class MockSTT:
+        def transcribe(self, pcm):
+            heard.append(pcm)
+            return 'hello'
+
+    p = VoicePipeline(
+        Brain(),
+        MockSTT(),
+        TTS(),
+        lambda frame: frame == LOUD,
+        silence_frames=10,
+        onset_frames=38,
+        followup_seconds=0,
+    )
+    for _ in range(6):
+        p.feed(ambient)
+    p.feed(LOUD)
+    p.feed(quiet_speech)
+    for _ in range(5):
+        assert p.feed(ambient) is None
+    p.feed(quiet_speech)
+    for _ in range(9):
+        assert p.feed(ambient) is None
+    assert p.feed(ambient) == 'reply: hello'
+    assert heard == [quiet_speech + ambient * 5 + quiet_speech + ambient * 2]
