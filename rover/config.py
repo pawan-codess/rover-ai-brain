@@ -64,3 +64,11 @@ class Config:
 
     def format_time(self, timestamp: float) -> str:
         return self.local_time(timestamp).strftime('%Y-%m-%d %H:%M:%S %z')
+
+
+def cloud_services(environ=None):
+    environ = os.environ if environ is None else environ
+    return (
+        environ.get('ROVER_CLOUD_PROVIDER', 'gemini').lower(),
+        environ.get('ROVER_CLOUD_SECONDARY', '').lower(),
+    )

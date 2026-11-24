@@ -1,36 +1,16 @@
-# ROVER — project context and handoff
+# ROVER project context
 
-Updated 2026-11-24. Read this first when resuming development.
+Member 3 owns the AI brain for a shared Raspberry Pi 4 (4 GB). Windows is the current voice test host. Keep the core standard-library-only, audio and cloud dependencies optional, and local LLM inference disabled by default.
 
-## Goal and constraints
-Member 3 owns the AI brain of a tabletop companion robot. Target: Raspberry Pi 4 (4 GB), shared with vision, OLED, sensors and motor control. Windows is the current development/test host. Keep the Python core standard-library-only, audio/cloud dependencies optional, and local LLM disabled by default. Prefer measured improvements to new features.
+The recoverable Windows Groq SDK baseline is tagged `rover-windows-groq-checkpoint-20261124` at `5bd6a5e`. Use the [Windows command](README.md#start-rover-on-windows) or [Linux deployment guide](deployment/README.md). Preserve ordinary conversation, reminder/fact confirmation, provider deadlines and the independent physical safety boundary.
 
-## Current working checkpoint
-The user successfully conversed with Rover on Windows using Groq GPT-OSS 120B after switching from urllib to the official Groq SDK. Authenticated model listing (11 models) and a short streamed completion passed; first text and total completion were 719 ms. User reported loving the subsequent voice interaction; no post-fix end-to-end timing log has been supplied. Earlier Gemini tests were intermittent (503/timeouts); it remains the backup. The exact cause of the old Groq 403 was not captured.
+## Verification status
 
-Main includes the Windows voice and Groq SDK work from PRs #5–10. The original Windows checkpoint used SDK commit `bab0bcb`. Native Pi and integrated hardware remain unverified.
+| Area | Verified | Still unverified |
+|---|---|---|
+| Windows voice | User successfully conversed using Whisper, Piper and Groq GPT-OSS 120B. SDK listed 11 models and streamed a short reply in 719 ms, including first text. | Post-fix end-to-end latency and reliability across repeated turns. The old urllib 403 cause was uncaptured. |
+| Failover and playback | Regression tests cover timeouts, fallback, concurrent text reading/playback and spoken-prefix persistence. Earlier Windows Gemini testing had two 503s and two timeouts in eight turns, 1.36–4.25 s first text and about 6.1 s to fallback. | Current live Gemini backup and physical playback overlap. First device write is a software timing proxy. |
+| Wake and speech | Upstream ONNX fixtures exercised real wake inference. Synthetic Hey Rover prototype with three frames missed 1/6 and falsely activated on 2/43. Earlier Windows Whisper took about 420 ms. | Consented Nepali-accented recordings, false wakes/hour and tiny.en/base.en vocabulary benefit. Use temporary Hey Jarvis testing. |
+| Linux and Pi | Ubuntu launcher and regression tests use desktop CI. Groq SDK dependencies resolved for Linux ARM64. | All native Pi execution, audio devices, shared workload, OLED/vision/sensors and real controller safety. |
 
-## Architecture and decisions
-- Wake: openWakeWord; use **Hey Jarvis** via `-TestJarvis` until a validated **Hey Rover** ONNX is installed. The prototype is not shipped; synthetic evaluation with three consecutive frames missed 1/6 positives and falsely activated on 2/43 negatives. Real accented audio and false wakes/hour still need evaluation.
-- Speech: faster-whisper tiny.en CPU INT8 (base.en comparison optional), adaptive VAD, 800 ms default endpoint, 3 s speech-start wait, one bounded empty-transcript retry. Piper Ryan medium male voice; half-duplex playback, follow-up starts after playback.
-- Intelligence: local deterministic intents first; recommended Groq `openai/gpt-oss-120b`, Gemini backup, optional loopback llama.cpp, then offline rules. Cloud providers are opt-in with separate cooldowns, bounded recovery and concurrent stream reading/playback. Ordinary conversation should be short, relaxed and natural.
-- Memory: local SQLite with per-profile history, explicit facts and reminders, Nepal UTC+05:45. Multi-turn reminder collection, correction/cancellation and spoken personal-fact confirmation; no unconfirmed draft persistence. Private vocabulary hints can assist name recognition.
-- Integration: typed input events and state callbacks for OLED; only exact allowlisted user commands request motion. Independent controller enforces physical safety. Never execute LLM output.
-- Diagnostics: wake, listening, transcript, provider, fallback, speech and measured latency. First device write is not acoustic onset.
-
-## Resume on Windows
-From repo root, with Python 3.11 virtualenv and installed voice models:
-```powershell
-.\.venv\Scripts\python.exe -m pip install -r requirements-groq.txt
-powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -CheckCloud -GroqModel openai/gpt-oss-120b
-powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -GroqModel openai/gpt-oss-120b -TestJarvis -VerboseAudio -WakeBeep -FollowupSeconds 12
-```
-Enter keys privately; approve only intended quota usage. See [testing](docs/TESTING.md) for setup, private vocabulary, wake training and benchmarks.
-
-## Next work (in order)
-1. Measure actual Groq voice latency and reliability; test memory, reminders and follow-ups.
-2. Collect consented real wake recordings; train/calibrate/evaluate Hey Rover before enabling it.
-3. Compare tiny.en/base.en and vocabulary hints with Nepali-accented recordings; measure latency and accuracy.
-4. Deploy to ARM64 Pi, profile RAM/CPU/temperature alongside teammate workloads, then integrate OLED and controller safely.
-
-Update this file in place after meaningful milestones. Put historical changes in [CHANGELOG](CHANGELOG.md), operating instructions/evidence in [TESTING](docs/TESTING.md), and design/safety in [ARCHITECTURE](docs/ARCHITECTURE.md). Never commit keys, private recordings, databases, virtual environments or weights.
+Next, measure real voice turns and wake accuracy, then profile RAM, CPU and temperature on the Pi with teammate workloads. Test with motors disconnected before physical integration. Record new evidence here. See [testing procedures](docs/TESTING.md), [safety contracts](docs/ARCHITECTURE.md) and [milestones](CHANGELOG.md).

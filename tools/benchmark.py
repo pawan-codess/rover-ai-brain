@@ -127,9 +127,9 @@ def _parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = _parser()
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     try:
         config = Config.from_env()
     except ValueError as exc:

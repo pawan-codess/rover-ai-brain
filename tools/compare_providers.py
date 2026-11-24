@@ -77,13 +77,13 @@ def measure(provider, rounds, show_replies):
     }
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('providers', nargs='+', choices=('gemini', 'groq', 'local'))
     parser.add_argument('--rounds', type=int, choices=range(1, 6), default=1)
     parser.add_argument('--show-replies', action='store_true')
     parser.add_argument('--allow-cloud', action='store_true', help='Authorize live cloud requests.')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
 
     if not args.allow_cloud and any(name != 'local' for name in args.providers):
         parser.error('Cloud benchmarks require --allow-cloud.')

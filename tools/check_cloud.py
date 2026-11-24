@@ -59,11 +59,11 @@ def check(provider, name, *, complete):
     return True
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('providers', nargs='+', choices=('groq', 'gemini'))
     parser.add_argument('--allow-completion', action='store_true')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     complete = args.allow_completion
     if not complete:
         complete = input('Send one short streaming completion per provider (may use quota)? [y/N] ')

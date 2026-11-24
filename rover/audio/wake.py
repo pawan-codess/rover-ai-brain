@@ -2,11 +2,13 @@ import os
 from pathlib import Path
 
 
-def default_wake_model() -> str:
+def model_directory() -> Path:
     data = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.local' / 'share')
-    return os.getenv('ROVER_WAKE_MODEL') or str(
-        data / 'ROVER' / 'models' / 'wake' / 'hey_rover.onnx'
-    )
+    return data / 'ROVER' / 'models'
+
+
+def default_wake_model() -> str:
+    return os.getenv('ROVER_WAKE_MODEL') or str(model_directory() / 'wake' / 'hey_rover.onnx')
 
 
 def wake_phrase(model: str) -> str:

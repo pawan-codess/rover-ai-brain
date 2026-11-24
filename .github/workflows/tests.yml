@@ -23,6 +23,16 @@ jobs:
         with:
           name: coverage-${{ runner.os }}
           path: coverage.xml
+      - if: runner.os == 'Linux'
+        name: Bash launcher syntax and argument handling
+        run: |
+          python -m venv .venv
+          bash -n rover-voice.sh
+          ./rover-voice.sh --help
+          ./rover-voice.sh --voice-help
+          status=0
+          ./rover-voice.sh --endpoint-ms 801 || status=$?
+          test "$status" -eq 2
       - if: runner.os == 'Windows'
         name: Windows voice profile and PowerShell launcher
         shell: powershell

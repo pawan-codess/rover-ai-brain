@@ -91,10 +91,10 @@ def _silero() -> dict:
     }
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('section', choices=('core', 'vad', 'silero'))
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     run = {'core': _core, 'vad': _vad, 'silero': _silero}[args.section]
     report_json({**host(), 'architecture': platform.machine(), **run()})
     return 0

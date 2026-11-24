@@ -14,7 +14,7 @@ from rover.providers import configured_provider
 from tools.metrics import elapsed_ms, host, read_pcm, report_json
 
 
-def _parse(parser: argparse.ArgumentParser) -> argparse.Namespace:
+def _parse(parser: argparse.ArgumentParser, argv=None) -> argparse.Namespace:
     for option in (
         'vosk-model',
         'whisper-model',
@@ -29,7 +29,7 @@ def _parse(parser: argparse.ArgumentParser) -> argparse.Namespace:
     parser.add_argument('--silero', action='store_true')
     parser.add_argument('--local-port', type=int)
     parser.add_argument('--cloud', action='store_true', dest='online')
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     args.local = bool(args.local_port)
     if (args.vosk_model or args.whisper_model) and not args.speech_wav:
         parser.error('STT verification requires --speech-wav.')
@@ -94,9 +94,9 @@ def _checks(args, provider):
         yield 'cloud_llm', lambda: provider.cloud.reply(prompt)
 
 
-def main() -> int:
+def main(argv=None) -> int:
     parser = argparse.ArgumentParser()
-    args = _parse(parser)
+    args = _parse(parser, argv)
     try:
         config = Config.from_env()
     except ValueError as exc:

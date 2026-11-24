@@ -1,8 +1,8 @@
 # Development
 
-Member 3 owns the assistant, memory, reminders and controller interface. Keep the core standard-library
-only and preserve the documented entry points. Run pytest and Ruff before commits. Preserve user changes
-and push without force. Keep weights, credentials, recordings and databases outside Git. Follow
-[architecture and safety](docs/ARCHITECTURE.md) and update [test evidence](docs/TESTING.md).
-
-Read [PROJECT_STATUS.md](PROJECT_STATUS.md) first. Use main as the baseline for new work. Keep status concise and update in place; do not append duplicate development briefs. Distinguish mock, host and target-hardware evidence. Local LLM is optional, not a deployment requirement.
+Read [PROJECT_STATUS.md](PROJECT_STATUS.md) first and use main as the baseline.
+Preserve public entry points, conversation snapshots and the
+[physical safety boundary](docs/ARCHITECTURE.md). Keep the core standard-library-only.
+Run pytest and Ruff, preserve user changes and push without force.
+Keep credentials, weights, recordings, virtual environments and databases outside Git.
+Record new evidence in the status table and procedures in [TESTING.md](docs/TESTING.md).

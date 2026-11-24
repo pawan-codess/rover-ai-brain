@@ -53,14 +53,14 @@ def compare(model, samples, threads, **hints):
     }
 
 
-def main():
+def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('manifest', type=Path, help='JSON list of {"wav": "...", "text": "..."}.')
     parser.add_argument('models', nargs='+', type=Path)
     parser.add_argument('--vocabulary-file', type=Path)
     parser.add_argument('--hint-mode', choices=('hotwords', 'initial_prompt'), default='hotwords')
     parser.add_argument('--threads', type=int, default=2)
-    args = parser.parse_args()
+    args = parser.parse_args(argv)
     samples = [
         (read_pcm(args.manifest.parent / item['wav'], bounded=True), words(item['text']))
         for item in json.loads(args.manifest.read_text(encoding='utf-8'))
