@@ -11,7 +11,10 @@ ROOT = Path(__file__).resolve().parent
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('--voice', action='store_true')
-    parser.add_argument('--neural', action='store_true')
+    parser.add_argument('--neural', action='store_true', help='Compatibility desktop profile: voice, Piper and Silero.')
+    parser.add_argument('--whisper', action='store_true')
+    parser.add_argument('--piper', action='store_true')
+    parser.add_argument('--desktop-vad', action='store_true')
     parser.add_argument('--wake-assets', action='store_true')
     args = parser.parse_args()
     if args.wake_assets and not (args.voice or args.neural):
@@ -26,8 +29,12 @@ def main():
     run('-m', 'pip', 'install', 'pytest')
     if args.voice or args.neural:
         run('-m', 'pip', 'install', '-r', 'requirements-voice.txt')
-    if args.neural:
-        run('-m', 'pip', 'install', '-r', 'requirements-neural.txt')
+    for enabled, profile in (
+        (args.whisper, 'whisper'), (args.piper or args.neural, 'piper'),
+        (args.desktop_vad or args.neural, 'desktop-vad'),
+    ):
+        if enabled:
+            run('-m', 'pip', 'install', '-r', f'requirements-{profile}.txt')
     if args.wake_assets:
         run('-c', 'from openwakeword.utils import download_models; download_models()')
     run('-m', 'pip', 'check')

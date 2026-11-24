@@ -6,7 +6,7 @@ import wave
 import pytest
 
 from neural_audio import PiperTTS, SileroVAD
-from audio_backends import VoskSTT, OpenWake
+from audio_backends import VoskSTT, WhisperSTT, OpenWake
 
 
 @pytest.mark.skipif(not os.getenv('ROVER_PIPER_MODEL'), reason='No Piper model supplied')
@@ -40,3 +40,9 @@ def test_wake_model():
     wake = OpenWake(os.environ['ROVER_WAKE_MODEL'])
     pcm = load_pcm(os.environ['ROVER_WAKE_WAV'])
     assert any(wake(pcm[i:i+2560]) for i in range(0,len(pcm)-2559,2560))
+
+
+@pytest.mark.skipif(not all(os.getenv(k) for k in ('ROVER_WHISPER_MODEL', 'ROVER_SPEECH_WAV', 'ROVER_EXPECTED_WORD')), reason='Whisper model and speech fixture not supplied')
+def test_whisper_model():
+    result = WhisperSTT(os.environ['ROVER_WHISPER_MODEL']).transcribe(load_pcm(os.environ['ROVER_SPEECH_WAV']))
+    assert os.environ['ROVER_EXPECTED_WORD'].lower() in result.lower().split()
