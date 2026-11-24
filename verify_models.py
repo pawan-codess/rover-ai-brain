@@ -6,7 +6,7 @@ import platform
 import statistics
 import time
 import wave
-from audio_backends import EspeakTTS, VoskSTT, OpenWake
+from audio_backends import EspeakTTS, VoskSTT, WhisperSTT, OpenWake
 from rover import Brain, Memory, Gemini
 from runtime import LocalLLM
 
@@ -21,6 +21,10 @@ def pcm(path):
 def main():
     p = argparse.ArgumentParser()
     p.add_argument('--vosk-model')
+    p.add_argument('--whisper-model')
+    p.add_argument('--piper-model')
+    p.add_argument('--espeak', default='espeak')
+    p.add_argument('--silero', action='store_true')
     p.add_argument('--speech-wav')
     p.add_argument('--wake-model')
     p.add_argument('--wake-wav')
@@ -28,6 +32,10 @@ def main():
     p.add_argument('--local-port', type=int)
     p.add_argument('--cloud', action='store_true')
     args = p.parse_args()
+    if (args.vosk_model or args.whisper_model) and not args.speech_wav:
+        p.error('STT verification requires --speech-wav.')
+    if args.wake_model and not args.wake_wav:
+        p.error('Wake verification requires --wake-wav.')
     report = {'platform': platform.platform(), 'python': platform.python_version(), 'checks': {}}
     failed = False
     def check(name, fn):
@@ -47,7 +55,18 @@ def main():
             brain.respond('time')
             timings.append((time.perf_counter()-start)*1000)
         report['checks']['offline_time_command'] = {'median_ms': round(statistics.median(timings), 4)}
-        check('espeak', lambda: {'wav_bytes': len(EspeakTTS().synthesize('Hello from Rover'))})
+        check('espeak', lambda: {'wav_bytes': len(EspeakTTS(args.espeak).synthesize('Hello from Rover'))})
+        if args.piper_model:
+            from neural_audio import PiperTTS
+            check('piper', lambda: {'wav_bytes': len(PiperTTS(args.piper_model).synthesize('Hello from Rover'))})
+        if args.silero:
+            from neural_audio import SileroVAD
+            def check_silero():
+                vad = SileroVAD()
+                return {'speech_frames': sum(vad(bytes(2560)) for _ in range(10))}
+            check('silero_silence', check_silero)
+        if args.whisper_model and args.speech_wav:
+            check('whisper', lambda: WhisperSTT(args.whisper_model).transcribe(pcm(args.speech_wav)))
         if args.vosk_model and args.speech_wav:
             check('vosk', lambda: VoskSTT(args.vosk_model).transcribe(pcm(args.speech_wav)))
         if args.wake_model and args.wake_wav:

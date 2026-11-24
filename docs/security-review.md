@@ -1,3 +1,7 @@
-# Preliminary security review
-Addressed: reject oversized requests before command parsing, validate model response type and length, restrict controller calls to exact allowlisted phrases, loopback-only local inference endpoint, parameterized SQL, no committed credentials in these changes.
-Remaining: no physical controller verification; local database unencrypted; cloud mode sends text history to provider; no authentication or speaker verification for commands; dependencies and live API have not been audited or verified; microphone failure recovery and wake accuracy need real tests. A verbal stop is not a safety-rated emergency stop. Do not connect motors before independent hardware safety tests. This is a preliminary code review, not a penetration test or security certification.
+# Privacy and safety
+
+- Recent conversation and relevant facts may be sent to Gemini when cloud mode is enabled. Model output cannot call tools or execute actions. Saved facts and style preferences are tagged as untrusted in the system prompt.
+- The SQLite database is unencrypted. Stable profile IDs select history, personal facts, and reminders. Use OS permissions, trusted recognition, and consent to protect these records. Face recognition alone provides no secure authentication. History and facts have separate deletion commands. SQLite free pages, legacy tables, and backups can retain deleted content.
+- Fact storage rejects common credential terms. This is a heuristic. Avoid placing secrets in any conversation. Keep private databases, model files, or recording fixtures outside Git.
+- The browser demo binds to loopback, validates the Host header, and requires a per-process request token for chat. It serves temporary data. The local model URL is configured for loopback. Keep llama.cpp bound to loopback.
+- The brain recognizes exact motion phrases after deterministic alias normalization. Requests are limited to the allowlist. Never bypass controller safety interlocks. Verbal stop is a convenience command. Use an independent physical emergency stop. Simulation verifies software behavior only.

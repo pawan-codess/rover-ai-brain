@@ -6,3 +6,10 @@ __pycache__/
 *.db-*
 *.wav
 *.gguf
+*.sqlite
+*.sqlite-*
+*.sqlite3
+*.sqlite3-*
+*.onnx
+*.onnx.json
+models/

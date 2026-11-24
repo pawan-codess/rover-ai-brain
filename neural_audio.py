@@ -1,11 +1,15 @@
 """Optional neural audio backends; models loaded once, never implicitly downloaded."""
 import io
 import wave
+from pathlib import Path
 
 class PiperTTS:
     def __init__(self, model):
+        path = Path(model)
+        if not path.is_file() or not Path(str(path) + '.json').is_file():
+            raise ValueError(f'Piper requires an ONNX voice and its adjacent .onnx.json file: {path}')
         from piper import PiperVoice
-        self.voice = PiperVoice.load(model)
+        self.voice = PiperVoice.load(str(path))
     def synthesize(self, text):
         out = io.BytesIO()
         with wave.open(out, 'wb') as wav:

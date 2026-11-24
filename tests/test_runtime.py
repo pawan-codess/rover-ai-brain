@@ -45,3 +45,23 @@ def test_text_loop():
     output = []
     text_loop(Brain(), lambda prompt: next(inputs), output.append)
     assert output == ['ROVER: HELLO']
+
+
+def test_next_prompt_follows_reply_and_eof():
+    from rover import Brain, Memory
+
+    memory = Memory(':memory:')
+    events = []
+
+    def read(prompt):
+        events.append(prompt)
+        if len(events) == 1:
+            return 'help'
+        raise EOFError
+
+    try:
+        text_loop(Brain(memory), read, events.append)
+        assert events[0] == events[2] == 'You: '
+        assert 'Clear history' in events[1]
+    finally:
+        memory.close()

@@ -26,7 +26,7 @@ class TTS:
 
 
 def make(stt=None):
-    return VoicePipeline(Brain(), stt or STT(), TTS(), lambda f: f == LOUD, silence_frames=2, max_frames=4)
+    return VoicePipeline(Brain(), stt or STT(), TTS(), lambda f: f == LOUD, silence_frames=2, max_frames=4, followup_seconds=0)
 
 
 def test_turn():
@@ -78,3 +78,28 @@ def test_vad():
     assert not energy_vad(b'x')
     with pytest.raises(ValueError):
         make().feed(b'x')
+
+
+def test_followup_without_wake_and_timeout():
+    now = [0]
+    transcript = iter(['hello', 'stop', 'hello'])
+
+    class STT:
+        def transcribe(self, pcm):
+            return next(transcript)
+
+    pipeline = VoicePipeline(Brain(), STT(), TTS(), lambda frame: frame == LOUD,
+                             silence_frames=1, max_frames=4, clock=lambda: now[0])
+    pipeline.feed(LOUD)
+    pipeline.feed(LOUD)
+    assert pipeline.feed(QUIET) == 'reply: hello'
+    assert pipeline.state == State.LISTENING
+    pipeline.feed(LOUD)
+    assert pipeline.feed(QUIET) == 'reply: stop'
+    assert pipeline.state == State.IDLE
+    pipeline.feed(LOUD)
+    pipeline.feed(LOUD)
+    pipeline.feed(QUIET)
+    now[0] = 8
+    pipeline.feed(QUIET)
+    assert pipeline.state == State.IDLE

@@ -1,2 +1,3 @@
-piper-tts
-silero-vad[onnx-cpu]
+# Compatibility profile for desktop installations
+-r requirements-piper.txt
+-r requirements-desktop-vad.txt

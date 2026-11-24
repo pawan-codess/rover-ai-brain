@@ -1,15 +1,22 @@
 # Project status
 
-Initial prototype: offline text CLI, SQLite explicit memory, bounded conversation history, optional Gemini HTTP adapter, network failure fallback, movement refusal without hardware. Local execution on Python 3.13.5: 5 pytest tests passed; offline CLI demonstrated. Live Gemini, Windows, ARM64 and Raspberry Pi not verified. No physical hardware connected. Next milestone: modular voice pipeline and simulated audio tests; then reminders, state machine and hardware integration interfaces. CI configuration included; remote CI outcome not yet verified.
+The conversational-brain-v2 branch includes the validated installer and HTTP integration from PR #2. The starting main commit was `47c79ac`, and PR #2 was based on `f4ade13`. Local baseline results on Python 3.12 were 23 passed and 1 skipped for main, and 24 passed and 5 skipped for the PR #2 branch. The original GitHub Actions run 45342208376 reported successful Ubuntu and Windows jobs.
 
-Voice milestone: stateful half-duplex orchestration, bounded utterance capture, baseline energy detector, injectable wake/STT/TTS and state reset. Five new tests passed locally with synthetic audio and mock backends. Existing suite was not rerun in this session. Real wake model, STT/TTS engines, audio device integration and Pi validation pending. Remote CI unverified.
+| Task | Implemented and tested | Remaining work |
+|---|---|---|
+| 1. Configuration and Nepal time | Fixed-offset conversion, environment validation and date-boundary tests | Verify configuration on the target image |
+| 2. Natural and recurring reminders | Time parser, recurrence, reminder migration, cancellation and restart tests | Check speaker notification in use |
+| 3. Conversation history | Per-profile SQLite turns, bounded retention, clearing and restart tests | Decide deployment retention and filesystem protections |
+| 4. Personal facts | Legacy migration, user isolation, updates, deletion and safe prompt tests | Validate recognition profile IDs with teammates |
+| 5. Teammate interfaces | Event queue, state callbacks, allowlisted requests and simulator | Connect teammates’ modules and verify hardware interlocks |
+| 6. Continuous conversation | Cloud cooldown, mock fallback and local streams, reminder follow-ups and mocked follow-up audio | Actual Gemini and llama.cpp inference, streaming latency and real device checks |
+| 7. Personality, name and voice | Persisted name, preset and model tone instructions; validated eSpeak settings | Listen to voice settings on target speakers |
+| 8. Audio and Whisper | Adaptive VAD, CPU INT8 Whisper adapter, split profiles and mocked capture errors | Live Vosk, Whisper and Piper; Silero speech data, accent quality and physical audio |
+| 9. CLI | Serialized prompts, EOF, background reminders and help | Manual Windows terminal redraw and active typing |
+| 10. Benchmark | WAV parser, pipeline timings, memory and JSON evidence labels | Repeat with real STT, local LLM and a loaded Raspberry Pi |
 
-Audio milestone: Vosk adapter, eSpeak synthesis/playback, openWakeWord adapter, optional sounddevice microphone loop and voice CLI. Full local suite: 12 passed in 0.16 s, including real eSpeak WAV synthesis and mocked Vosk segmentation. Vosk, openWakeWord and sounddevice not installed locally; no live recognition, wake model, playback or Pi tests. Next: verify dependency installation and real model inference, reminders and validated robot command interfaces. Remote CI not verified.
+Linux x86-64 Python 3.11 verification includes real eSpeak NG synthesis, actual openWakeWord inference on upstream recorded samples, deterministic and mock tests, browser HTTP integration, and a controller simulation. See [model validation](docs/model-validation.md) and [benchmarks](docs/benchmark-results.md). Hardware verification and Pi performance remain open.
 
-Companion milestone: persistent relative reminders, list/cancel/due/acknowledge, three personality presets, allowlisted controller requests and fail-closed default. Four isolated companion tests passed locally (0.04 s). Integration edits and full regression suite not yet executed in this session; CI pending. Reminder notifications are prompt-driven in text mode only. Wake model identifier adjusted; live audio and Pi remain unverified. Next: continuous reminder scheduling, real model verification, resource benchmarks and deployment.
+Local feature suite with eSpeak, openWakeWord and Silero enabled skipped Piper, Vosk and Whisper inference. Silero emitted an upstream importlib.resources deprecation warning.
 
-Runtime milestone: text polling while awaiting input, voice reminders at idle frame boundaries, optional loopback llama.cpp adapter and Raspberry Pi deployment guide. Local workspace regression: 19 passed in 0.08 s on Python 3.13.5; text CLI smoke test passed. Local inference request uses mocked response; no llama.cpp binary or weights, Vosk, openWakeWord or sounddevice present. Real model inference and physical hardware verification blocked by missing runtime/models/devices. Remote CI unverified. Next: install and validate real models on supported environment, actual Pi benchmarks, security review and hardware integration.
-
-Audit milestone: natural command aliases, oversized input rejection, provider response validation, real backend verification CLI, architecture/viva/security documentation. Local regression: 22 passed in 0.08 s. eSpeak real synthesis 54,512 bytes in 0.0065 s, offline time command median 0.0043 ms (Linux x86_64). Vosk package lookup unavailable; no model weights or local inference runtime. Real speech recognition, wake word detection, LLM inference, physical audio and Pi performance remain pending. Remote CI unverified. Next: hardware and real model verification in a compatible environment.
-
-Neural voice/demo milestone (feature branch): optional Piper and Silero adapters, explicit natural-language memory commands, bounded offline lexical retrieval and loopback browser demo. Tests authored; execution and live model verification pending. Do not treat this branch as verified until CI and manual backend checks succeed.
+`python -m pytest -q` on Linux/Python 3.11.17 with those assets: `64 passed, 3 skipped, 1 warning in 2.71s`.
