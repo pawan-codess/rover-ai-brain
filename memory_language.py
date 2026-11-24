@@ -1,24 +1,41 @@
-"""Explicit memory intent and bounded lexical retrieval, no inferred personal facts."""
+"""Bounded personal fact recognition and lexical retrieval."""
 import re
 
+
+def normalize_key(key):
+    key = ' '.join(key.lower().split())
+    key = re.sub(r'\bfavourite\b', 'favorite', key)
+    return 'color' if key in ('favorite colour', 'favorite color', 'colour') else key
+
+
 def memory_intent(text):
-    candidate = text.strip().rstrip('?!')
-    for pattern,key in [(r'(?:please )?remember (?:that )?my name is (.{1,80})','name'),
-                        (r'(?:please )?remember (?:that )?my favou?rite colou?r is (.{1,80})','color')]:
-        match = re.fullmatch(pattern,candidate,re.I)
-        if match:
-            return ('save',key,match[1].rstrip('.'))
-    for pattern,key in [(r'(?:what is|what.s|do you remember) my name','name'),
-                        (r'(?:what is|what.s|do you remember) my favou?rite colou?r','color')]:
-        if re.fullmatch(pattern,candidate,re.I):
-            return ('recall',key,None)
+    candidate = text.strip().rstrip('.?!')
+    match = re.fullmatch(r'(?:please )?(?:remember (?:that )?)?my ([\w -]{1,40}?) is (.{1,200})', candidate, re.I)
+    if match:
+        return 'save', normalize_key(match[1]), match[2]
+    match = re.fullmatch(r'remember that (.{1,200})', candidate, re.I)
+    if match:
+        words = re.findall(r'\w+', match[1].lower())
+        return 'save', 'note ' + ' '.join(words[:5])[:35], match[1]
+    match = re.fullmatch(r"(what is|what's|do you remember|forget) my ([\w -]{1,40})", candidate, re.I)
+    if match:
+        return ('forget' if match[1].lower() == 'forget' else 'recall'), normalize_key(match[2]), None
     return None
 
-def relevant_facts(db, text, limit=3):
-    words = set(re.findall(r'\w+',text.lower())) - {'what','is','my','the','a','i','you','do','me'}
-    ranked=[]
-    for key,value in db.execute("SELECT key,value FROM memory WHERE substr(key,1,1) != '_' ORDER BY key LIMIT 1000"):
-        score=len(words & set(re.findall(r'\w+',key.lower())))
+
+def safe_fact(key, value):
+    return (
+        0 < len(key) <= 40 and 0 < len(value) <= 200
+        and not key.startswith('_')
+        and not re.search(r'password|passphrase|credential|secret|api[ _-]*key|access[ _-]*token|credit card|private[ _-]*key', key + ' ' + value, re.I)
+    )
+
+
+def relevant_facts(db, text, limit=3, user_id='default'):
+    words = set(re.findall(r'\w+', text.lower().replace('favourite', 'favorite'))) - {'what','is','my','the','a','i','you','do','me'}
+    ranked = []
+    for key, value in db.execute('SELECT key,value FROM user_memory WHERE user_id=? ORDER BY key LIMIT 1000', (user_id,)):
+        score = len(words & set(re.findall(r'\w+', key.lower())))
         if score:
-            ranked.append((score,key,value))
-    return [(key,value) for _,key,value in sorted(ranked,key=lambda row:(-row[0],row[1]))[:limit]]
+            ranked.append((score, key, value))
+    return [(key, value) for _, key, value in sorted(ranked, key=lambda row: (-row[0], row[1]))[:limit]]
