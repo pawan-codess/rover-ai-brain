@@ -1,7 +1,9 @@
 """Deterministic companion commands; no direct motor access."""
+import math
 import re
 import time
 from config import Config
+from timeparse import parse_reminder
 
 
 class Companion:
@@ -13,19 +15,29 @@ class Companion:
         with memory.db:
             memory.db.execute('CREATE TABLE IF NOT EXISTS reminders (id INTEGER PRIMARY KEY, due REAL NOT NULL, label TEXT NOT NULL)')
 
+            columns = {column[1] for column in memory.db.execute('PRAGMA table_info(reminders)')}
+            if 'repeat' not in columns:
+                memory.db.execute('ALTER TABLE reminders ADD COLUMN repeat TEXT')
+
+    def save_reminder(self, reminder):
+        with self.memory.db:
+            cursor = self.memory.db.execute(
+                'INSERT INTO reminders (due,label,repeat) VALUES (?,?,?)',
+                (reminder.due, reminder.label, 'daily' if reminder.daily else None),
+            )
+        return f'Reminder {cursor.lastrowid} saved.'
+
     def command(self, text):
         lower = text.lower()
-        match = re.fullmatch(r'remind me in (\d{1,4}) minutes? to (.{1,200})', text, re.I)
-        if match:
-            minutes = int(match[1])
-            if not 1 <= minutes <= 1440:
-                return 'Choose between 1 and 1440 minutes.'
-            with self.memory.db:
-                cursor = self.memory.db.execute('INSERT INTO reminders (due,label) VALUES (?,?)', (self.clock()+60*minutes, match[2]))
-            return f'Reminder {cursor.lastrowid} saved.'
+        try:
+            reminder = parse_reminder(text, self.config.local_time(self.clock()))
+        except ValueError as exc:
+            return str(exc)
+        if reminder is not None:
+            return self.save_reminder(reminder)
         if lower == 'list reminders':
-            rows = self.memory.db.execute('SELECT id,due,label FROM reminders ORDER BY due,id').fetchall()
-            return '\n'.join(f'{i}: {label} ({self.config.format_time(due)})' for i,due,label in rows) or 'No reminders.'
+            rows = self.memory.db.execute('SELECT id,due,label,repeat FROM reminders ORDER BY due,id').fetchall()
+            return '\n'.join(f'{i}: {label} ({self.config.format_time(due)})' + (' daily' if repeat == 'daily' else '') for i,due,label,repeat in rows) or 'No reminders.'
         match = re.fullmatch(r'cancel reminder (\d{1,9})', lower)
         if match:
             with self.memory.db:
@@ -51,5 +63,16 @@ class Companion:
         return self.memory.db.execute('SELECT id,label FROM reminders WHERE due<=? ORDER BY due,id', (self.clock(),)).fetchall()
 
     def acknowledge(self, reminder_id):
+        now = self.clock()
         with self.memory.db:
-            self.memory.db.execute('DELETE FROM reminders WHERE id=? AND due<=?', (reminder_id,self.clock()))
+            row = self.memory.db.execute(
+                'SELECT due,repeat FROM reminders WHERE id=? AND due<=?', (reminder_id, now)
+            ).fetchone()
+            if row is None:
+                return
+            due, repeat = row
+            if repeat == 'daily':
+                next_due = due + (math.floor((now - due) / 86400) + 1) * 86400
+                self.memory.db.execute('UPDATE reminders SET due=? WHERE id=? AND due=?', (next_due, reminder_id, due))
+            else:
+                self.memory.db.execute('DELETE FROM reminders WHERE id=? AND due=?', (reminder_id, due))

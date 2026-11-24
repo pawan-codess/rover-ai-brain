@@ -29,3 +29,5 @@ Install requirements-neural.txt in a compatible environment, download a licensed
 
 ## Automated installation
 Run `python install.py` for core tests and demo, or `python install.py --neural --wake-assets` for optional audio packages. See [model validation](docs/model-validation.md) for live test configuration. Model files and OS audio dependencies remain separate prerequisites.
+
+Medication reminders are convenience features. Use a medically reliable alarm for critical schedules and consult a clinician for medical advice.
