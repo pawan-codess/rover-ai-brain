@@ -244,3 +244,27 @@ def test_synthetic_endpoint_tradeoff_at_720ms_pause(silence_frames, ends_before_
         for _ in range(10):
             p.feed(QUIET)
         assert p.tts.spoken == ['reply: hello']
+
+
+def test_mock_empty_transcript_gets_one_retry_without_another_wake():
+    class EmptySTT:
+        def transcribe(self, pcm):
+            return ''
+
+    p = VoicePipeline(
+        Brain(),
+        EmptySTT(),
+        TTS(),
+        lambda f: f == LOUD,
+        silence_frames=1,
+        recover=True,
+        clock=lambda: 0.0,
+    )
+    for frame in (LOUD, LOUD, QUIET):
+        p.feed(frame)
+    assert p.state == State.LISTENING
+    assert p.followup_until == 4
+    for frame in (LOUD, QUIET):
+        p.feed(frame)
+    assert p.state == State.IDLE
+    assert p.followup_until is None

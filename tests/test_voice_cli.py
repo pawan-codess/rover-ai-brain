@@ -41,6 +41,8 @@ def test_mock_voice_pipeline_uses_selected_model_and_sensitivity(monkeypatch):
             'tiny.en',
             '--piper-model',
             'en_US-ryan-medium.onnx',
+            '--wake-model',
+            'hey_jarvis',
             '--wake-threshold',
             '0.65',
             '--followup-seconds',
@@ -54,3 +56,17 @@ def test_mock_voice_pipeline_uses_selected_model_and_sensitivity(monkeypatch):
         assert pipeline.followup_seconds == 12
     finally:
         memory.close()
+
+
+def test_default_uses_rover_model_without_silent_jarvis_fallback(tmp_path, monkeypatch):
+    import pytest
+
+    from rover.audio.wake import OpenWake, default_wake_model, wake_phrase
+
+    monkeypatch.delenv('ROVER_WAKE_MODEL', raising=False)
+    monkeypatch.setenv('LOCALAPPDATA', str(tmp_path))
+    model = default_wake_model()
+    assert model.endswith('hey_rover.onnx')
+    assert wake_phrase(model) == 'Hey Rover'
+    with pytest.raises(ValueError, match='Wake model missing'):
+        OpenWake()

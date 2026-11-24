@@ -3,6 +3,12 @@ param(
     [switch]$Setup,
     [switch]$Online,
     [switch]$Local,
+    [switch]$BenchmarkCloud,
+    [switch]$TestJarvis,
+    [ValidateSet('gemini', 'groq')]
+    [string]$Cloud,
+    [ValidateSet('gemini', 'groq')]
+    [string]$BackupCloud,
     [switch]$InstallVoice,
     [switch]$SampleVoice,
     [switch]$VerboseAudio,
@@ -42,8 +48,21 @@ function Invoke-RoverPython {
     }
 }
 
+function Set-RoverCloudKey($variable, $service) {
+    if ([Environment]::GetEnvironmentVariable($variable, 'Process')) { return }
+    $secret = Read-Host "$service API key (hidden, session only)" -AsSecureString
+    $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
+    try {
+        $value = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
+        [Environment]::SetEnvironmentVariable($variable, $value, 'Process')
+    } finally {
+        [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
+    }
+}
+
 Push-Location $PSScriptRoot
 try {
+    if ($BenchmarkCloud -and !$Online) { throw 'BenchmarkCloud requires -Online.' }
     if ($Inspect) {
         git status --short --branch
         git log -1 --oneline
@@ -80,7 +99,11 @@ try {
         New-Item -ItemType Directory -Force -Path $voices | Out-Null
         Invoke-RoverPython -m pip install -r requirements-voice.txt `
             -r requirements-whisper.txt -r requirements-piper.txt
-        Invoke-RoverPython -c "from openwakeword.utils import download_models as d; d(['hey_jarvis'])"
+        $wakeAsset = 'hey_rover'
+        if ($TestJarvis) { $wakeAsset = 'hey_jarvis' }
+        $wakeSetup = 'import sys; from openwakeword.utils import download_models; ' +
+            'download_models([sys.argv[1]])'
+        Invoke-RoverPython -c $wakeSetup $wakeAsset
         $download = 'from faster_whisper.utils import download_model; import sys; ' +
             'download_model(sys.argv[1], output_dir=sys.argv[2])'
         Invoke-RoverPython -c $download $WhisperModel $whisper
@@ -110,27 +133,40 @@ try {
     if ($WakeBeep) { $voiceArgs += '--wake-beep' }
     if ($InputDevice) { $voiceArgs += @('--input-device', $InputDevice) }
     if ($OutputDevice) { $voiceArgs += @('--output-device', $OutputDevice) }
+    if ($TestJarvis) { $voiceArgs += @('--wake-model', 'hey_jarvis') }
     if ($Local) { $voiceArgs += '--local' }
 
     $savedKey = $env:GEMINI_API_KEY
+    $savedGroq = $env:GROQ_API_KEY
+    $savedCloud = $env:ROVER_CLOUD_PROVIDER
+    $savedBackup = $env:ROVER_CLOUD_SECONDARY
     $savedModel = $env:ROVER_MODEL
     try {
         if ($Online) {
             $voiceArgs += '--online'
-            if (!$env:ROVER_MODEL) { $env:ROVER_MODEL = 'gemini-3.1-flash-lite' }
-            if (!$env:GEMINI_API_KEY) {
-                $secret = Read-Host 'Google AI Studio API key (hidden, session only)' -AsSecureString
-                $pointer = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($secret)
-                try {
-                    $env:GEMINI_API_KEY = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($pointer)
-                } finally {
-                    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($pointer)
-                }
+            if ($Cloud) { $env:ROVER_CLOUD_PROVIDER = $Cloud }
+            if ($BackupCloud) { $env:ROVER_CLOUD_SECONDARY = $BackupCloud }
+            $primary = $env:ROVER_CLOUD_PROVIDER
+            if (!$primary) { $primary = 'gemini' }
+            $providers = @($primary, $env:ROVER_CLOUD_SECONDARY)
+            if ($providers -contains 'gemini') {
+                if (!$env:ROVER_MODEL) { $env:ROVER_MODEL = 'gemini-3.1-flash-lite' }
+                Set-RoverCloudKey 'GEMINI_API_KEY' 'Google AI Studio'
             }
+            if ($providers -contains 'groq') { Set-RoverCloudKey 'GROQ_API_KEY' 'Groq' }
         }
-        Invoke-RoverPython @voiceArgs
+        if ($BenchmarkCloud) {
+            $choices = @($providers | Where-Object { $_ })
+            if ($Local) { $choices += 'local' }
+            Invoke-RoverPython -m tools.compare_providers @choices --allow-cloud --rounds 2 --show-replies
+        } else {
+            Invoke-RoverPython @voiceArgs
+        }
     } finally {
         $env:GEMINI_API_KEY = $savedKey
+        $env:GROQ_API_KEY = $savedGroq
+        $env:ROVER_CLOUD_PROVIDER = $savedCloud
+        $env:ROVER_CLOUD_SECONDARY = $savedBackup
         $env:ROVER_MODEL = $savedModel
     }
 } finally {

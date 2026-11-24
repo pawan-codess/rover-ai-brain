@@ -30,7 +30,7 @@ Wake smoke fixtures are in `tests/data` upstream at [openWakeWord](https://githu
 Live pytest flags are listed in `tests/test_live_models.py`. Constructor mocks in
 `tests/test_model_lifecycle.py` check that STT and Piper retain loaded models across turns.
 Vosk intentionally opens a new recognizer for each utterance; wake reuses one model across clips.
-The default wake phrase is **Hey Jarvis**. In voice mode, `stop` requests controller stop and ends
+The default wake phrase is **Hey Rover** once its validated model is installed. In voice mode, `stop` requests controller stop and ends
 follow-up listening.
 
 ## Host measurements
@@ -90,7 +90,7 @@ powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1
 ```
 
 Setup explicitly downloads Whisper tiny.en, the Piper LJSpeech medium English voice and the
-default Hey Jarvis wake assets. Whisper and Piper live under `%LOCALAPPDATA%\ROVER\models`.
+openWakeWord feature assets. See the [Hey Rover section](#hey-rover-training-and-installation). Whisper and Piper live under `%LOCALAPPDATA%\ROVER\models`.
 Wake assets live in the ignored virtual environment. This setup uses no PyTorch. Piper's
 [voice model card](https://huggingface.co/rhasspy/piper-voices/blob/main/en/en_US/ljspeech/medium/MODEL_CARD)
 documents the public-domain training dataset and mono 22,050 Hz output. Start with tiny.en on
@@ -109,7 +109,7 @@ exit. The default is [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/do
 Only transcript text, recent conversation and relevant stored facts go to Gemini.
 Add `-Local` if a llama.cpp server is already running locally to enable local fallback.
 
-Say **Hey Jarvis**, pause, then ask who Einstein was. Ask when he was born and where, each
+Say the wake phrase shown at startup, then ask who Einstein was. Ask when he was born and where, each
 within eight seconds after the reply. Save and recall your favorite food, set a reminder in
 two turns, and say goodbye. Check that silence returns to wake mode and that playback does
 not wake the assistant. Test with speakers and then headphones if echo is suspected.
@@ -195,3 +195,96 @@ Synthetic tests confirm that 640 ms ends a turn during a 720 ms pause and 800 ms
 The potential gain is 160 ms, so 800 ms remains the default pending a good laptop result.
 The overlap test uses an injected network stream and playback callback. Actual laptop overlap,
 new failure rates and paid or free-tier Gemini inference were not measured here.
+
+
+## Hey Rover training and installation
+
+Normal launch expects a custom `hey_rover.onnx` in `%LOCALAPPDATA%\ROVER\models\wake`.
+The Linux default is `~/.local/share/ROVER/models/wake/hey_rover.onnx`. An alternate path
+can be set with `ROVER_WAKE_MODEL`. `Call yourself ...` changes the conversational name.
+The wake phrase comes from the trained model. Startup reports the selected wake model.
+
+Record consented, mono 16 kHz PCM16 WAV clips. Put clips in
+`train/positive`, `train/negative`, `eval/positive`, and `eval/negative` under one folder.
+Trim trailing silence on training positives. Keep speakers in the evaluation split
+separate from training. Include Nepali-accented English at varied distances and speaking
+speeds, close negative phrases like “Hey Robert”, and room noise. Evaluate quiet and
+noisy groups separately. The tool reports clip-level false activations and misses.
+For false wakes per hour, also run prolonged continuous background audio on the target.
+See the [upstream custom model guide](https://github.com/dscripka/openWakeWord#training-new-models).
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install scikit-learn onnx
+.\.venv\Scripts\python.exe -c "from openwakeword.utils import download_models as d; d(['hey_rover'])"
+.\.venv\Scripts\python.exe -m tools.train_wake "C:\path\to\wake-dataset" "$env:TEMP\hey_rover.onnx"
+```
+
+Install only after validating against held-out real recordings. Run these from the repo:
+
+```powershell
+$wake = "$env:LOCALAPPDATA\ROVER\models\wake"
+New-Item -ItemType Directory -Force -Path $wake | Out-Null
+Copy-Item -LiteralPath "$env:TEMP\hey_rover.onnx" -Destination "$wake\hey_rover.onnx"
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1
+```
+
+Use `--evaluate-only`, with
+`--threshold 0.75` or another score, to run inference against a different evaluation split.
+Keep model files and recordings outside Git. The experimental Linux head was 4,838 bytes.
+At 0.5 it missed 0/6 held-out synthetic positives and falsely activated on 10/43 negatives
+(40 synthetic and three upstream recordings). At 0.9 it still falsely activated on
+8/43. This head was rejected for deployment. Genuine Nepali-accented positives, distance,
+room-noise results and Pi latency remain unverified.
+
+Until an acceptable model is installed, add `-TestJarvis` to use the old model explicitly.
+If its assets are absent, use `-Setup -TestJarvis` once to install them. Text mode requires
+no wake model.
+
+## Conversation and provider comparisons
+
+Groq with `openai/gpt-oss-20b` is the first candidate to try as primary, with Gemini 3.1 Flash-Lite
+as a backup. Groq documents OpenAI-compatible chat completions, paid pricing and Free Plan
+quotas (30 RPM and 1,000 RPD for this model when checked). Verify your account's limits before
+using it. Cerebras documents an OpenAI-compatible endpoint and hosted models but was left out
+of routing until its account limits and the same voice prompts can be tested. Availability,
+quality, and end-to-end latency still need a laptop A/B. A same-vendor Gemini model can also
+be configured, but shares the Gemini service. For no-cloud experiments, a small local
+Qwen2.5-0.5B-Instruct GGUF is a size-first llama.cpp candidate. Measure quality and memory
+under the Pi's actual workload. With a local GGUF and llama.cpp installed, use
+`llama-server -m PATH_TO_GGUF --host 127.0.0.1 --port 8080 -t 2` and launch ROVER
+with `-Local`. [Groq models](https://console.groq.com/docs/models) ·
+[Groq limits](https://console.groq.com/docs/rate-limits) ·
+[Cerebras](https://inference-docs.cerebras.ai/) ·
+[Qwen GGUF](https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF)
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -BenchmarkCloud
+```
+
+For voice, add `-TestJarvis` until an accepted Hey Rover model is installed. The
+launcher securely prompts for the selected keys and restores its environment on exit.
+Cloud sends text and relevant memory to your selected services. Benchmarks send fixed
+example prompts directly, with no user memory, and may consume quota. They report median,
+p95 and failed calls. Read sample replies to grade factual correctness, contextual relevance
+and conversational tone. For loopback-only testing, run
+`python -m tools.compare_providers local --rounds 3 --show-replies`.
+Provider budgets and the immediate OLED/terminal thinking state remain in place. No audible
+waiting filler is inserted, so it cannot delay actual speech. Already buffered short
+phrases can be grouped while the network reader and audio playback remain concurrent.
+
+For Whisper comparison, record the same consented clips beside a JSON manifest like
+`[{"wav":"gym.wav","text":"At four o'clock in the evening"}]`. Run:
+
+```powershell
+$models = "$env:LOCALAPPDATA\ROVER\models"
+.\.venv\Scripts\python.exe -m tools.compare_whisper "C:\path\to\clips.json" `
+    "$models\whisper-tiny.en" "$models\whisper-base.en"
+```
+
+The tool reports median transcription time, word-error rate, and empty transcripts. The
+installed faster-whisper API supports hotwords, but the runtime leaves hints and defaults
+unchanged until there is evidence of benefit. Unclear times get a clarification. An empty
+transcription result gets one bounded retry window. The 800 ms default endpoint stays
+in place while representative pause tests are pending. Keep Ryan available and compare
+perceived prosody on actual audio before changing the speaking rate.

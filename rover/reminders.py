@@ -8,6 +8,14 @@ from rover.config import Config
 from rover.interfaces import ACTIONS, Controller
 from rover.timeparse import parse_reminder, spoken_time
 
+MOTION_COMMANDS = {
+    'look left': 'look_left',
+    'look right': 'look_right',
+    'look center': 'look_center',
+    'stop moving': 'stop',
+    'display happy expression': 'happy',
+}
+
 
 class Companion:
     def __init__(self, memory, controller: Controller | None = None, clock=time.time, config=None):
@@ -124,19 +132,12 @@ class Companion:
         return None
 
     def _motion(self, lower: str) -> str | None:
-        commands = {
-            'look left': 'look_left',
-            'look right': 'look_right',
-            'look center': 'look_center',
-            'stop moving': 'stop',
-            'display happy expression': 'happy',
-        }
-        if commands.get(lower) in ACTIONS:
+        if MOTION_COMMANDS.get(lower) in ACTIONS:
             if self.controller is None:
                 return 'Hardware is not connected; no movement was requested.'
             try:
                 # Controller must enforce safety atomically at execution time.
-                accepted = self.controller.request(commands[lower])
+                accepted = self.controller.request(MOTION_COMMANDS[lower])
             except Exception:
                 return 'Controller unavailable; action not confirmed.'
             return (

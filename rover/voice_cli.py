@@ -13,7 +13,7 @@ from rover.audio.pipeline import VoicePipeline
 from rover.audio.stt import VoskSTT, WhisperSTT
 from rover.audio.tts import EspeakTTS, PiperTTS
 from rover.audio.vad import AdaptiveEnergyVAD, SileroVAD
-from rover.audio.wake import OpenWake
+from rover.audio.wake import OpenWake, default_wake_model, wake_phrase
 from rover.config import Config
 from rover.providers import add_provider_options
 
@@ -47,7 +47,7 @@ def _parser(config: Config) -> argparse.ArgumentParser:
     parser.add_argument('--input-device', type=_device)
     parser.add_argument('--output-device', type=_device)
     parser.add_argument('--whisper-threads', type=int, default=2)
-    parser.add_argument('--wake-model', default='hey_jarvis')
+    parser.add_argument('--wake-model', default=default_wake_model())
     parser.add_argument('--wake-threshold', type=float, default=0.5)
     parser.add_argument('--endpoint-ms', type=int, choices=range(320, 1601, 80), default=800)
     parser.add_argument('--speech-start-seconds', type=float, default=3)
@@ -110,7 +110,7 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
     recognizer = Path(args.vosk_model or args.whisper_model).name
     voice = Path(args.piper_model).stem if args.piper_model else 'eSpeak'
     sources = _provider_names(provider)
-    wake_name = 'Hey Jarvis' if args.wake_model == 'hey_jarvis' else args.wake_model
+    wake_name = wake_phrase(args.wake_model)
     diagnostics('rover', 'AI Companion')
     diagnostics('setup', f'Wake: {wake_name} | STT: {recognizer} | Voice: {voice}')
     diagnostics('setup', f'Reply chain: {sources}')
@@ -150,9 +150,9 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
 def _provider_names(provider) -> str:
     names = []
     if provider and provider.cloud:
-        names.append(f'Gemini ({provider.cloud.model})')
+        names.append(provider._cloud_name())
         if provider.secondary:
-            names.append(f'Gemini ({provider.secondary.cloud.model})')
+            names.append(provider.secondary._cloud_name())
     if provider and provider.local:
         names.append('llama.cpp')
     return ' → '.join([*names, 'offline rules'])

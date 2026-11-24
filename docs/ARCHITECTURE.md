@@ -42,3 +42,10 @@ The voice state callback also reports happy or supportive expressions for explic
 phrases, conversation ending, and errors. OLED consumers can map happy, sad, listening, thinking
 and speaking to the existing expression names. Idle, ending and error have no controller action
 and can use display-only treatments. The brain never sends a movement request from these states.
+
+
+Voice cloud routing can opt into Groq and a second cloud service. Each service has its own
+cooldown and receives the same bounded transcript and relevant facts. Local and deterministic
+fallbacks still use the same conversation history. The trained wake phrase is separate from the
+configurable conversational name. The [wake model installation](TESTING.md#hey-rover-training-and-installation)
+describes the required ONNX path and temporary testing fallback.

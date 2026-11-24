@@ -140,3 +140,39 @@ def test_mock_first_phrase_deadline_does_not_wait_for_socket(monkeypatch):
     finally:
         release.set()
     assert completed.wait(1)
+
+
+def test_short_sentences_in_one_chunk_are_spoken_together():
+    spoken = []
+    reply = "I'm doing alright. How's your afternoon going?"
+    assert speak_stream(iter([reply]), spoken.append) == reply
+    assert spoken == [reply]
+
+
+def test_mock_stream_worker_closes_iterator_after_playback_error():
+    from threading import Event
+
+    import pytest
+
+    from rover.providers import StreamPlaybackError, timed_stream
+
+    released = Event()
+    closed = Event()
+
+    def deltas():
+        try:
+            yield 'A complete sentence.'
+            released.wait(1)
+            yield 'Another sentence.'
+        finally:
+            closed.set()
+
+    def broken_output(_):
+        raise RuntimeError('output device failed')
+
+    try:
+        with pytest.raises(StreamPlaybackError):
+            timed_stream(deltas(), broken_output, 'mock')
+    finally:
+        released.set()
+    assert closed.wait(1)

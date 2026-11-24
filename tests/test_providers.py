@@ -189,3 +189,32 @@ def test_mock_timeout_cooldown_skips_cloud_and_keeps_local_question():
     assert provider.reply([('user', 'third')]) == 'Local answer.'
     assert calls[-2:] == ['cloud', ('user', 'third')]
     assert provider.retry_at == 45
+
+
+def test_mock_groq_stream_receives_preserved_context_after_gemini_failure(monkeypatch):
+    from io import BytesIO
+    from urllib.error import HTTPError
+
+    from rover.config import Config
+    from rover.providers import ChatCloud, Gemini
+
+    sent = []
+
+    def open_mock(request, timeout):
+        sent.append((request.full_url, json.loads(request.data)))
+        if 'googleapis' in request.full_url:
+            raise HTTPError(request.full_url, 503, 'busy', {}, None)
+        assert request.headers['Authorization'] == 'Bearer groq-test'
+        return BytesIO(
+            b'data: {"choices":[{"delta":{"content":"A real answer would go here."}}]}\n'
+            b'data: [DONE]\n'
+        )
+
+    monkeypatch.setattr('urllib.request.urlopen', open_mock)
+    provider = FallbackProvider(
+        Gemini('test-key', 'gemini-3.1-flash-lite', retry_503=False),
+        secondary=ChatCloud('groq-test', 'openai/gpt-oss-20b', Config()),
+    )
+    assert provider.cloud_reply([('user', 'Original question')], lambda _: None)
+    assert provider.last_backend == 'groq'
+    assert sent[1][1]['messages'][-1] == {'role': 'user', 'content': 'Original question'}

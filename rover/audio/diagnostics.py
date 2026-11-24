@@ -9,9 +9,10 @@ class VoiceDiagnostics:
         self.verbose = verbose
 
     def __call__(self, event: str, message: str, **details) -> None:
-        key = os.getenv('GEMINI_API_KEY')
-        if key:
-            message = message.replace(key, '[redacted]')
+        for variable in ('GEMINI_API_KEY', 'GROQ_API_KEY'):
+            key = os.getenv(variable)
+            if key:
+                message = message.replace(key, '[redacted]')
         text = ''.join(char if char.isprintable() else ' ' for char in message)
         suffix = f' {json.dumps(details)}' if self.verbose and details else ''
         print(f'[{event.upper()}] {text}{suffix}', flush=True)
