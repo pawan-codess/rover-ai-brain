@@ -1,6 +1,8 @@
 # ROVER AI Brain
 
-Offline-first tabletop companion for a shared Raspberry Pi 4. The Python core uses the standard library.
+Hybrid tabletop companion AI for a shared Raspberry Pi 4. The Python core uses the standard library; audio and cloud intelligence are optional.
+
+**Start here:** [Current project context, working Windows launch and next steps](PROJECT_STATUS.md).
 
 ```sh
 python install.py
