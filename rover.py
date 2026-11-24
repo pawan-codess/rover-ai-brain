@@ -10,7 +10,7 @@ import urllib.request
 import json
 import time
 from companion import Companion
-from runtime import LocalLLM, text_loop
+from runtime import TEXT_HELP, LocalLLM, text_loop
 from timeparse import Reminder, parse_time
 from audit_tools import normalize_command, validate_reply
 from memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
@@ -212,6 +212,8 @@ class Brain:
         lower = normalized.lower()
         if not text:
             return 'I did not catch that.'
+        if lower == 'help':
+            return TEXT_HELP
         followup = self._reminder_followup(normalized)
         if followup is not None:
             return followup
