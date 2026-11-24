@@ -151,13 +151,9 @@ class Brain:
             self.reminder_context = (label, None, now)
             return 'When should I remind you?'
         if pending and pending[1] is None:
-            timing = re.sub(r'^make it ', '', text, flags=re.I)
-            if re.fullmatch(DURATION, timing, re.I):
-                timing = 'in ' + timing
-            elif re.fullmatch(CLOCK_TIME, timing, re.I):
-                timing = 'at ' + timing
-            if timing.lower().startswith(('in ', 'at ', 'tomorrow ', 'every day ')):
-                return self._save_followup(pending[0], timing, now)
+            scheduled = self._schedule_followup(pending[0], text, now)
+            if scheduled is not None:
+                return scheduled
         if re.fullmatch(r'\d{1,2}:\d{2}(?: ?[ap]m)?', text, re.I):
             return 'What would you like me to remind you about? Include AM or PM if needed.'
         if text.lower() == 'what about tomorrow':
@@ -167,6 +163,16 @@ class Brain:
                     'Give the task and time to add one.'
                 )
             return 'What would you like me to remind you about tomorrow, and at what time?'
+        return None
+
+    def _schedule_followup(self, label: str, text: str, now: float) -> str | None:
+        timing = re.sub(r'^make it ', '', text, flags=re.I)
+        if re.fullmatch(DURATION, timing, re.I):
+            timing = 'in ' + timing
+        elif re.fullmatch(CLOCK_TIME, timing, re.I):
+            timing = 'at ' + timing
+        if timing.lower().startswith(('in ', 'at ', 'tomorrow ', 'every day ')):
+            return self._save_followup(label, timing, now)
         return None
 
     def _clarify_hour(self, text: str, now: float) -> str | None:

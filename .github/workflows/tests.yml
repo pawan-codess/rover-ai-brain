@@ -23,3 +23,15 @@ jobs:
         with:
           name: coverage-${{ runner.os }}
           path: coverage.xml
+      - if: runner.os == 'Windows'
+        name: Windows voice profile and PowerShell launcher
+        shell: powershell
+        run: |
+          python -m venv .venv
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install -r requirements-voice.txt `
+            -r requirements-whisper.txt -r requirements-piper.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\rover-voice.ps1 -Inspect
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -c "import faster_whisper, piper, openwakeword"
