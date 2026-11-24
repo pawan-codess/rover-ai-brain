@@ -1,5 +1,6 @@
 """Provider fallback and shared model prompt construction."""
 import json
+import re
 import time
 
 from audit_tools import validate_reply
@@ -55,3 +56,39 @@ class FallbackProvider:
             self.local.prompt = self.prompt
             return validate_reply(self.local.reply(history))
         raise ValueError('No model response available.')
+
+
+def speak_stream(deltas, speak):
+    """Speak complete bounded phrases and return only the text delivered."""
+    pending = ''
+    spoken = []
+    playback_failed = False
+    try:
+        for delta in deltas:
+            pending += delta
+            while pending:
+                end = re.search(r'[.!?](?=\s)', pending)
+                if end and end.end() <= 300:
+                    split = end.end()
+                elif len(pending) > 300:
+                    split = pending.rfind(' ', 0, 301)
+                    if split <= 0:
+                        raise ValueError('Unbroken model stream phrase.')
+                else:
+                    break
+                phrase, pending = pending[:split].strip(), pending[split:].lstrip()
+                if phrase:
+                    try:
+                        speak(phrase)
+                    except Exception:
+                        playback_failed = True
+                        raise
+                    spoken.append(phrase)
+    except PROVIDER_ERRORS:
+        if playback_failed or not spoken:
+            raise
+        return ' '.join(spoken)
+    if pending.strip():
+        speak(pending.strip())
+        spoken.append(pending.strip())
+    return validate_reply(' '.join(spoken))

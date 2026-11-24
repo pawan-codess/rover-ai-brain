@@ -101,9 +101,20 @@ class VoicePipeline:
             if not text:
                 return None
             self.set_state(State.THINKING)
-            answer = self.brain.respond(text)
-            self.set_state(State.SPEAKING)
-            self.tts.speak(answer)
+            spoke = False
+
+            def speak_chunk(chunk):
+                nonlocal spoke
+                self.set_state(State.SPEAKING)
+                spoke = True
+                self.tts.speak(chunk)
+
+            if hasattr(self.brain, 'respond_voice'):
+                answer = self.brain.respond_voice(text, speak_chunk)
+            else:
+                answer = self.brain.respond(text)
+            if not spoke:
+                speak_chunk(answer)
             return answer
         finally:
             self.set_state(State.IDLE)

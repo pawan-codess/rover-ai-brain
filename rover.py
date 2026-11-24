@@ -2,7 +2,7 @@
 import argparse
 from config import Config
 from interfaces import Event, UserRecognized
-from providers import FallbackProvider, PROVIDER_ERRORS, read_json, system_prompt
+from providers import FallbackProvider, PROVIDER_ERRORS, read_json, speak_stream, system_prompt
 import os
 import re
 import sqlite3
@@ -142,7 +142,10 @@ class Brain:
             return f'Hello, {name}!' if name else 'Hello! Good to see you.'
         return None
 
-    def respond(self, text):
+    def respond_voice(self, text, speak):
+        return self.respond(text, speak=speak)
+
+    def respond(self, text, *, speak=None):
         text = text.strip()
         if len(text) > 2000 or not text:
             return self._answer(text)
@@ -152,7 +155,7 @@ class Brain:
             self.history.clear()
             self.reminder_context = None
             return 'Conversation history cleared.'
-        answer = self._answer(text)
+        answer = self._answer(text, speak=speak)
         if answer != 'Please choose a short fact without credentials or secrets.':
             self._record_turn(text, answer)
         return answer
@@ -202,7 +205,7 @@ class Brain:
             return 'What would you like me to remind you about tomorrow, and at what time?'
         return None
 
-    def _answer(self, text):
+    def _answer(self, text, speak=None):
         if len(text) > 2000:
             return 'Please shorten your request.'
         normalized = normalize_command(text)
@@ -249,7 +252,17 @@ class Brain:
         if self.provider:
             history = self._provider_history(text)
             self._prepare_provider(facts)
+            local = self.provider if isinstance(self.provider, LocalLLM) else (
+                self.provider.local if isinstance(self.provider, FallbackProvider) else None
+            )
             try:
+                if speak is not None and isinstance(local, LocalLLM):
+                    if isinstance(self.provider, FallbackProvider):
+                        cloud_answer = self.provider.cloud_reply(history)
+                        if cloud_answer:
+                            return cloud_answer
+                        local.prompt = self.provider.prompt
+                    return speak_stream(local.reply_stream(history), speak)
                 return validate_reply(self.provider.reply(history))
             except PROVIDER_ERRORS:
                 return self._offline(text, facts, unavailable=True)
