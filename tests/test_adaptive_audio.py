@@ -51,15 +51,17 @@ def test_overflow_recovers_then_exits_bounded(monkeypatch):
         def __init__(self, **settings):
             self.closed = False
             self.starts = 0
+            self.active = False
 
         def start(self):
             self.starts += 1
+            self.active = True
 
         def read(self, count):
             return bytes(count * 2), True
 
         def abort(self):
-            pass
+            self.active = False
 
         def close(self):
             self.closed = True

@@ -50,3 +50,19 @@ def test_untrusted_fact_in_prompt(monkeypatch):
         assert not actions
     finally:
         memory.close()
+
+
+def test_missing_cloud_credentials_show_configuration_error(monkeypatch, capsys):
+    import argparse
+    from types import SimpleNamespace
+
+    import pytest
+    from rover import configured_provider
+
+    monkeypatch.delenv('GEMINI_API_KEY', raising=False)
+    monkeypatch.delenv('ROVER_MODEL', raising=False)
+    args = SimpleNamespace(online=True, local=False)
+    with pytest.raises(SystemExit) as error:
+        configured_provider(argparse.ArgumentParser(), args)
+    assert error.value.code == 2
+    assert 'requires GEMINI_API_KEY and ROVER_MODEL' in capsys.readouterr().err

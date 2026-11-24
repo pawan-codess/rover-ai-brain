@@ -221,6 +221,9 @@ class Brain:
             return 'I did not catch that.'
         if lower == 'help':
             return TEXT_HELP
+        if lower == 'end conversation':
+            self.reminder_context = None
+            return 'See you later!'
         followup = self._reminder_followup(normalized)
         if followup is not None:
             return followup

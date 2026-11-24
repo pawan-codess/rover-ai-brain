@@ -27,3 +27,27 @@ def test_recognition_events_and_safety():
         assert changes == [State.LISTENING]
     finally:
         memory.close()
+
+
+def test_identity_change_discards_pending_capture():
+    memory = Memory(':memory:')
+    try:
+        brain = Brain(memory)
+        speech = []
+
+        class TTS:
+            def speak(self, text):
+                speech.append(text)
+
+        pipeline = VoicePipeline(brain, None, TTS(), lambda _: False)
+        pipeline.post_event(TouchDetected())
+        pipeline.process_event()
+        pipeline.feed(bytes(2560))
+        pipeline.post_event(UserRecognized('alex'))
+        pipeline.process_event()
+        assert brain.user_id == 'alex'
+        assert not pipeline.frames
+        assert pipeline.state == State.IDLE
+        assert speech == ['Hi!']
+    finally:
+        memory.close()

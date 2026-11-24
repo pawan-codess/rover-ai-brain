@@ -110,9 +110,8 @@ def _capture(pipeline, sd):
         stream.start()
         overflows = 0
         while True:
-            if pipeline.state == State.IDLE and not pipeline.events.empty():
-                stream.abort()
-                pipeline.process_event()
+            pipeline.process_event(before_playback=stream.abort)
+            if not stream.active:
                 time.sleep(0.15)
                 stream.start()
             if pipeline.state == State.IDLE and pipeline.brain.companion.due():

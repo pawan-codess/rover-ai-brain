@@ -5,7 +5,7 @@ import math
 from collections import deque
 import time
 from audit_tools import normalize_command
-from interfaces import Event, GestureDetected, TouchDetected
+from interfaces import Event, GestureDetected, TouchDetected, UserRecognized
 from enum import Enum
 from typing import Protocol
 
@@ -94,14 +94,19 @@ class VoicePipeline:
             return False
         return True
 
-    def process_event(self):
-        """Consume on the owner thread with capture paused."""
+    def process_event(self, before_playback=None):
+        """Consume on the owner thread and pause capture before any greeting."""
         try:
             event = self.events.get_nowait()
         except queue.Empty:
             return
+        previous_user = self.brain.user_id if isinstance(event, UserRecognized) else None
         greeting = self.brain.handle_event(event)
+        if isinstance(event, UserRecognized) and previous_user != self.brain.user_id:
+            self.reset_capture()
         if greeting and self.state == State.IDLE:
+            if before_playback is not None:
+                before_playback()
             self.speak_idle(greeting)
         if self.state == State.IDLE and (
             isinstance(event, TouchDetected)
