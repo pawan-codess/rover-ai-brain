@@ -36,6 +36,7 @@ def _read_loop(pipeline, stream) -> None:
     from rover.runtime import deliver_due
 
     stream.start()
+    pipeline.emit('idle', 'Waiting for wake word.')
     overflows = 0
     while True:
         pipeline.process_event(before_playback=stream.abort)
@@ -54,6 +55,7 @@ def _read_loop(pipeline, stream) -> None:
         frame, overflow = stream.read(1280)
         if overflow:
             overflows += 1
+            pipeline.emit('audio', 'Microphone overflow. Restarting capture.')
             pipeline.reset_capture()
             if overflows >= 3:
                 raise RuntimeError(

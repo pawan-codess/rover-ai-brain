@@ -4,9 +4,11 @@ import argparse
 import sqlite3
 import subprocess
 import sys
+from pathlib import Path
 
 from rover import Brain, Memory, configured_provider
 from rover.audio.capture import run_microphone
+from rover.audio.diagnostics import VoiceDiagnostics
 from rover.audio.pipeline import VoicePipeline
 from rover.audio.stt import VoskSTT, WhisperSTT
 from rover.audio.tts import EspeakTTS, PiperTTS
@@ -46,6 +48,11 @@ def _parser(config: Config) -> argparse.ArgumentParser:
     parser.add_argument('--output-device', type=_device)
     parser.add_argument('--whisper-threads', type=int, default=2)
     parser.add_argument('--wake-model', default='hey_jarvis')
+    parser.add_argument('--wake-threshold', type=float, default=0.5)
+    parser.add_argument('--endpoint-ms', type=int, choices=range(320, 1601, 80), default=800)
+    parser.add_argument('--speech-start-seconds', type=float, default=3)
+    parser.add_argument('--followup-seconds', type=float, default=config.followup_seconds)
+    parser.add_argument('--verbose', action='store_true')
     parser.add_argument('--espeak', default='espeak')
     parser.add_argument('--espeak-voice', default='en')
     parser.add_argument('--espeak-rate', type=int, default=175)
@@ -71,7 +78,7 @@ def main() -> int:
         provider = configured_provider(parser, args, config)
         memory = Memory(args.db)
         pipeline = _pipeline(args, memory, provider, config)
-        print('Listening for configured wake word. Ctrl+C to exit.', flush=True)
+        pipeline.emit('ready', 'Models loaded. Ctrl+C to exit.')
         run_microphone(pipeline)
     except KeyboardInterrupt:
         pass
@@ -94,22 +101,52 @@ def main() -> int:
 
 
 def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config) -> VoicePipeline:
+    if not 0.08 <= args.speech_start_seconds <= 10:
+        raise ValueError('Speech start timeout must be between 0.08 and 10 seconds.')
+    diagnostics = VoiceDiagnostics(args.verbose)
+    recognizer = Path(args.vosk_model or args.whisper_model).name
+    voice = Path(args.piper_model).stem if args.piper_model else 'eSpeak'
+    sources = _provider_names(provider)
+    wake_name = 'Hey Jarvis' if args.wake_model == 'hey_jarvis' else args.wake_model
+    diagnostics('rover', 'AI Companion')
+    diagnostics('setup', f'Wake: {wake_name} | STT: {recognizer} | Voice: {voice}')
+    diagnostics('setup', f'Reply chain: {sources}')
+    diagnostics('loading', 'Speech recognition')
     stt = (
         VoskSTT(args.vosk_model)
         if args.vosk_model
         else WhisperSTT(args.whisper_model, args.whisper_threads)
     )
+    diagnostics('loading', 'Speech synthesis')
     tts = (
         PiperTTS(args.piper_model)
         if args.piper_model
         else EspeakTTS(args.espeak, args.espeak_voice, args.espeak_rate)
     )
     vad = SileroVAD() if args.silero else None
+    diagnostics('loading', 'Wake model')
+    brain = Brain(memory, provider, config=config)
+    brain.diagnostics = diagnostics
+    if provider is not None:
+        provider.diagnostics = diagnostics
     return VoicePipeline(
-        Brain(memory, provider, config=config),
+        brain,
         stt,
         tts,
-        OpenWake(args.wake_model),
+        OpenWake(args.wake_model, args.wake_threshold),
         vad=vad,
-        followup_seconds=config.followup_seconds,
+        followup_seconds=args.followup_seconds,
+        silence_frames=args.endpoint_ms // 80,
+        onset_frames=round(args.speech_start_seconds / 0.08),
+        diagnostics=diagnostics,
+        recover=True,
     )
+
+
+def _provider_names(provider) -> str:
+    names = []
+    if provider and provider.cloud:
+        names.append(f'Gemini ({provider.cloud.model})')
+    if provider and provider.local:
+        names.append('llama.cpp')
+    return ' → '.join([*names, 'offline rules'])

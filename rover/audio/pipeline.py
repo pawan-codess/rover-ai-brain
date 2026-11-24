@@ -13,6 +13,8 @@ class State(str, Enum):
     LISTENING = 'listening'
     TRANSCRIBING = 'transcribing'
     THINKING = 'thinking'
+    ENDING = 'ending'
+    ERROR = 'error'
     SPEAKING = 'speaking'
 
 
@@ -39,6 +41,10 @@ class VoicePipeline:
         activation_gesture='wave',
         followup_seconds=8,
         clock=time.monotonic,
+        diagnostics=None,
+        onset_frames=None,
+        recover=False,
+        acknowledge_wake=None,
     ):
         if not 0 < silence_frames <= max_frames:
             raise ValueError('Invalid frame limits')
@@ -58,10 +64,30 @@ class VoicePipeline:
         self.frames = []
         self.quiet = 0
         self.heard = False
+        self.diagnostics = diagnostics
+        self.onset_frames = onset_frames or silence_frames
+        self.recover = recover
+        self.acknowledge_wake = acknowledge_wake
+        self.last_speech = None
+        self.trim_silence = onset_frames is not None
+
+    def emit(self, event: str, message: str, **details) -> None:
+        if self.diagnostics is not None:
+            self.diagnostics(event, message, **details)
 
     def set_state(self, state):
         if self.state != state:
             self.state = state
+            messages = {
+                State.IDLE: 'Waiting for wake word.',
+                State.LISTENING: 'Speak now.',
+                State.TRANSCRIBING: 'Processing audio.',
+                State.THINKING: 'Preparing a reply.',
+                State.SPEAKING: 'Preparing or playing speech.',
+                State.ENDING: 'Conversation ended.',
+                State.ERROR: 'Could not complete the turn.',
+            }
+            self.emit(state.value, messages[state])
             if self.on_state is not None:
                 self.on_state(state)
 
@@ -105,6 +131,7 @@ class VoicePipeline:
         self.quiet = 0
         self.heard = False
         self.followup_until = None
+        self.last_speech = None
         if hasattr(self.vad, 'reset') and not (
             keep_ambient and isinstance(self.vad, AdaptiveEnergyVAD)
         ):
@@ -117,7 +144,16 @@ class VoicePipeline:
         if len(frame) != 2560:
             raise ValueError('Expected 80 ms of 16 kHz mono PCM16')
         if self.state == State.IDLE:
+            started = self.clock()
             if self.wake(frame):
+                self.emit(
+                    'wake',
+                    'Wake word detected.',
+                    frame_ms=round((self.clock() - started) * 1000, 1),
+                    confidence=getattr(self.wake, 'confidence', None),
+                )
+                if self.acknowledge_wake is not None:
+                    self.acknowledge_wake()
                 self.set_state(State.LISTENING)
             elif hasattr(self.vad, 'observe_ambient'):
                 self.vad.observe_ambient(frame)
@@ -129,10 +165,16 @@ class VoicePipeline:
             and not self.heard
             and self.clock() >= self.followup_until
         ):
+            self.emit('follow-up', 'Time is up.')
             self.reset_capture()
             return self.feed(frame)
         self.frames.append(frame)
         if self.vad(frame):
+            self.last_speech = self.clock()
+            if not self.heard:
+                self.emit(
+                    'speech', 'Speech detected.', threshold=getattr(self.vad, 'threshold', None)
+                )
             self.heard = True
             self.quiet = 0
         else:
@@ -141,34 +183,21 @@ class VoicePipeline:
             if len(self.frames) > 2:
                 self.frames.pop(0)
             return None
-        if self.quiet < self.silence_frames and len(self.frames) < self.max_frames:
+        limit = self.silence_frames if self.heard else self.onset_frames
+        if not self.heard and self.trim_silence and len(self.frames) > 3:
+            self.frames.pop(0)
+        if self.quiet < limit and len(self.frames) < self.max_frames:
             return None
         return self._finish_turn()
 
     def _finish_turn(self) -> str | None:
         reopen = False
         try:
-            if not self.heard:
-                return None
-            self.set_state(State.TRANSCRIBING)
-            text = self.stt.transcribe(b''.join(self.frames)).strip()
+            text = self._transcribe()
             if not text:
                 return None
-            self.set_state(State.THINKING)
-            spoke = False
-
-            def speak_chunk(chunk):
-                nonlocal spoke
-                self.set_state(State.SPEAKING)
-                spoke = True
-                self.tts.speak(chunk)
-
-            if hasattr(self.brain, 'respond_voice'):
-                answer = self.brain.respond_voice(text, speak_chunk)
-            else:
-                answer = self.brain.respond(text)
-            if not spoke:
-                speak_chunk(answer)
+            self.emit('you', text)
+            answer = self._reply(text)
             reopen = normalize_command(text).lower() not in (
                 'stop moving',
                 'goodbye',
@@ -177,9 +206,84 @@ class VoicePipeline:
                 'good night',
                 'end conversation',
             )
+            if not reopen and self.diagnostics is not None:
+                self.set_state(State.ENDING)
             return answer
+        except (RuntimeError, OSError, ValueError) as exc:
+            if not self.recover:
+                raise
+            self.emit('error', f'{self.state.value.capitalize()} failed ({type(exc).__name__}).')
+            self.set_state(State.ERROR)
+            return None
         finally:
-            self.reset_capture(keep_ambient=bool(reopen and self.followup_seconds))
-            if reopen and self.followup_seconds:
-                self.followup_until = self.clock() + self.followup_seconds
-                self.set_state(State.LISTENING)
+            self._after_turn(reopen)
+
+    def _transcribe(self) -> str:
+        if not self.heard:
+            self.emit('no speech', 'No speech heard. Try the wake word again.')
+            return ''
+        started = self.clock()
+        if self.last_speech is not None:
+            self._timing('Endpoint after last voiced frame', self.last_speech)
+        self.set_state(State.TRANSCRIBING)
+        frames = self.frames
+        if self.trim_silence and self.quiet > 2:
+            frames = frames[: 2 - self.quiet]
+        text = self.stt.transcribe(b''.join(frames)).strip()
+        self._timing('Transcription', started, audio_ms=len(frames) * 80)
+        if not text:
+            self.emit('no transcript', 'Speech could not be transcribed. Try the wake word again.')
+        return text
+
+    def _timing(self, stage: str, start: float, **details) -> None:
+        elapsed = (self.clock() - start) * 1000
+        self.emit('timing', f'{stage}: {elapsed:.0f} ms', **details)
+
+    def _reply(self, text: str) -> str:
+        self.set_state(State.THINKING)
+        started = self.clock()
+        spoke = False
+
+        def speak_chunk(chunk):
+            nonlocal spoke
+            self.emit('rover', chunk)
+            self.set_state(State.SPEAKING)
+            speak_started = self.clock()
+            if not spoke:
+                self._timing('Reply ready to speak', started)
+            if self.diagnostics is not None and hasattr(self.tts, 'synthesize'):
+                from rover.audio.tts import play_wav
+
+                wav = self.tts.synthesize(chunk)
+                self._timing('Speech synthesis', speak_started)
+                playback_start = self.clock()
+
+                def submitted():
+                    self._timing('Playback startup (first buffer submitted)', playback_start)
+                    if not spoke and self.last_speech is not None:
+                        self._timing('Last voiced frame to first output buffer', self.last_speech)
+
+                play_wav(wav, on_start=submitted)
+            else:
+                self.tts.speak(chunk)
+            spoke = True
+
+        answer = (
+            self.brain.respond_voice(text, speak_chunk)
+            if hasattr(self.brain, 'respond_voice')
+            else self.brain.respond(text)
+        )
+        self.emit('provider', getattr(self.brain, 'last_response_backend', 'offline rules'))
+        if not spoke:
+            speak_chunk(answer)
+        if self.last_speech is not None:
+            self._timing('Last voiced frame to playback complete', self.last_speech)
+        return answer
+
+    def _after_turn(self, reopen: bool) -> None:
+        following = bool(reopen and self.followup_seconds)
+        self.reset_capture(keep_ambient=following)
+        if following:
+            self.followup_until = self.clock() + self.followup_seconds
+            self.emit('follow-up', f'Listening for {self.followup_seconds:g} seconds.')
+            self.set_state(State.LISTENING)

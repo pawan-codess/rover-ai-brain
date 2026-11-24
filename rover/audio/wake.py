@@ -6,12 +6,14 @@ class OpenWake:
 
         self.model = Model(wakeword_models=[model], inference_framework='onnx')
         self.threshold = threshold
+        self.confidence = 0.0
 
     def __call__(self, frame: bytes) -> bool:
         import numpy as np
 
         scores = self.model.predict(np.frombuffer(frame, dtype='<i2'))
-        return any(score >= self.threshold for score in scores.values())
+        self.confidence = float(max(scores.values(), default=0.0))
+        return self.confidence >= self.threshold
 
     def reset(self) -> None:
         self.model.reset()

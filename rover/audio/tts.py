@@ -5,19 +5,25 @@ import wave
 from pathlib import Path
 
 
-def play_wav(data: bytes) -> None:
+def play_wav(data: bytes, *, on_start=None) -> None:
     import sounddevice as sd
 
-    with (
-        wave.open(io.BytesIO(data)) as audio,
-        sd.RawOutputStream(
-            samplerate=audio.getframerate(),
-            channels=audio.getnchannels(),
-            dtype='int16',
-        ) as stream,
-    ):
-        while chunk := audio.readframes(1024):
-            stream.write(chunk)
+    try:
+        with (
+            wave.open(io.BytesIO(data)) as audio,
+            sd.RawOutputStream(
+                samplerate=audio.getframerate(),
+                channels=audio.getnchannels(),
+                dtype='int16',
+            ) as stream,
+        ):
+            while chunk := audio.readframes(1024):
+                if on_start is not None:
+                    on_start()
+                    on_start = None
+                stream.write(chunk)
+    except sd.PortAudioError as exc:
+        raise RuntimeError('Speaker playback failed. Check the output device.') from exc
 
 
 class EspeakTTS:
