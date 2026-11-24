@@ -1,10 +1,12 @@
 import sqlite3
+from collections.abc import Iterator
+from pathlib import Path
 
 from rover.memory_language import normalize_key
 
 
 class Memory:
-    def __init__(self, path):
+    def __init__(self, path: str | Path) -> None:
         self.db = sqlite3.connect(path)
         # In-memory databases keep their native journal. NORMAL is safe for WAL consistency.
         if self.db.execute('PRAGMA journal_mode=WAL').fetchone()[0] == 'wal':
@@ -34,10 +36,10 @@ class Memory:
                     )
                 self.db.execute("INSERT OR IGNORE INTO memory VALUES ('_fact_migration','1')")
 
-    def conversation(self, user_id, turns):
+    def conversation(self, user_id: str, turns: int) -> list[tuple[str, str]]:
         return [(role, text) for _, role, text in self.recent_conversation(user_id, turns)]
 
-    def recent_conversation(self, user_id, turns):
+    def recent_conversation(self, user_id: str, turns: int) -> Iterator[tuple[float, str, str]]:
         rows = self.db.execute(
             'SELECT ts,role,text FROM conversation WHERE user_id=? ORDER BY id DESC LIMIT ?',
             (user_id, 2 * turns),
@@ -62,11 +64,11 @@ class Memory:
                 'SELECT id FROM conversation ORDER BY id DESC LIMIT 1 OFFSET 20000)'
             )
 
-    def clear_conversation(self, user_id):
+    def clear_conversation(self, user_id: str) -> None:
         with self.db:
             self.db.execute('DELETE FROM conversation WHERE user_id=?', (user_id,))
 
-    def remember(self, key, value, user_id='default'):
+    def remember(self, key: str, value: str, user_id: str = 'default') -> None:
         with self.db:
             if key.startswith('_'):
                 self.db.execute('INSERT OR REPLACE INTO memory VALUES (?, ?)', (key, value))
@@ -81,7 +83,7 @@ class Memory:
                     (user_id, user_id),
                 )
 
-    def recall(self, key, user_id='default'):
+    def recall(self, key: str, user_id: str = 'default') -> str | None:
         if key.startswith('_'):
             row = self.db.execute('SELECT value FROM memory WHERE key=?', (key,)).fetchone()
         else:
@@ -90,15 +92,15 @@ class Memory:
             ).fetchone()
         return row[0] if row else None
 
-    def forget(self, key, user_id='default'):
+    def forget(self, key: str, user_id: str = 'default') -> None:
         with self.db:
             self.db.execute('DELETE FROM user_memory WHERE user_id=? AND key=?', (user_id, key))
 
-    def facts(self, user_id):
+    def facts(self, user_id: str | None) -> list[tuple[str, str]]:
         return self.db.execute(
             'SELECT key,value FROM user_memory WHERE user_id=? ORDER BY rowid DESC LIMIT 10',
             (user_id,),
         ).fetchall()
 
-    def close(self):
+    def close(self) -> None:
         self.db.close()

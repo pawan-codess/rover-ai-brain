@@ -27,7 +27,11 @@ python -m pytest -q -rs --cov --cov-report=term-missing
 
 Asset downloads for Vosk, Whisper, Piper and the llama.cpp test were blocked in the prior run.
 Wake smoke fixtures are in `tests/data` upstream at [openWakeWord](https://github.com/dscripka/openWakeWord).
-Live pytest flags are listed in `tests/test_live_models.py`.
+Live pytest flags are listed in `tests/test_live_models.py`. Constructor mocks in
+`tests/test_model_lifecycle.py` check that STT and Piper retain loaded models across turns.
+Vosk intentionally opens a new recognizer for each utterance; wake reuses one model across clips.
+The default wake phrase is **Hey Jarvis**. In voice mode, `stop` requests controller stop and ends
+follow-up listening.
 
 ## Host measurements
 

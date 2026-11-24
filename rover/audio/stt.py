@@ -3,7 +3,7 @@ from pathlib import Path
 
 
 class VoskSTT:
-    def __init__(self, model_path):
+    def __init__(self, model_path: str | Path) -> None:
         if not Path(model_path).is_dir():
             raise ValueError(f'Vosk model directory is missing: {model_path}')
         from vosk import KaldiRecognizer, Model
@@ -11,7 +11,7 @@ class VoskSTT:
         self.model = Model(str(model_path))
         self.recognizer = KaldiRecognizer
 
-    def transcribe(self, pcm):
+    def transcribe(self, pcm: bytes) -> str:
         recognizer = self.recognizer(self.model, 16000)
         parts = []
         for start in range(0, len(pcm), 8000):
@@ -22,7 +22,7 @@ class VoskSTT:
 
 
 class WhisperSTT:
-    def __init__(self, model_path, threads=2):
+    def __init__(self, model_path: str | Path, threads: int = 2) -> None:
         if not 1 <= threads <= 16:
             raise ValueError('Whisper threads must be between 1 and 16.')
         path = Path(model_path).resolve()
@@ -35,7 +35,7 @@ class WhisperSTT:
             str(path), device='cpu', compute_type='int8', cpu_threads=threads, local_files_only=True
         )
 
-    def transcribe(self, pcm):
+    def transcribe(self, pcm: bytes) -> str:
         import numpy as np
 
         samples = np.frombuffer(pcm, dtype='<i2').astype(np.float32) / 32768

@@ -31,14 +31,14 @@ def energy_vad(frame: bytes, threshold: int = 500) -> bool:
 class AdaptiveEnergyVAD:
     """Estimate an ambient RMS floor from six quiet idle frames (~480 ms)."""
 
-    def __init__(self, base_threshold=500):
+    def __init__(self, base_threshold: int = 500) -> None:
         if not 100 <= base_threshold <= 3000:
             raise ValueError('Invalid energy threshold.')
         self.base = base_threshold
         self.samples = deque(maxlen=6)
         self.threshold = self.base
 
-    def observe_ambient(self, frame):
+    def observe_ambient(self, frame: bytes) -> None:
         rms = math.sqrt(_square_sum(frame) / (len(frame) // 2))
         # Exclude loud transients and use the quieter half of observed frames.
         if rms <= 1000:
@@ -47,16 +47,16 @@ class AdaptiveEnergyVAD:
             levels = sorted(self.samples)
             self.threshold = max(self.base, min(3000, round(3 * levels[2])))
 
-    def __call__(self, frame):
+    def __call__(self, frame: bytes) -> bool:
         return energy_vad(frame, self.threshold)
 
-    def reset(self):
+    def reset(self) -> None:
         self.samples.clear()
         self.threshold = self.base
 
 
 class SileroVAD:
-    def __init__(self, threshold=0.5):
+    def __init__(self, threshold: float = 0.5) -> None:
         import torch
         from silero_vad import load_silero_vad
 
@@ -69,7 +69,7 @@ class SileroVAD:
         self.pending = b''
         self.last = False
 
-    def reset(self):
+    def reset(self) -> None:
         self.model.reset_states()
         self.pending = b''
         self.last = False
@@ -79,7 +79,7 @@ class SileroVAD:
         samples *= 1 / 32768
         return self.torch.from_numpy(samples)
 
-    def __call__(self, frame):
+    def __call__(self, frame: bytes) -> bool:
 
         self.pending += frame
         detected = False

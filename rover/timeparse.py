@@ -23,8 +23,10 @@ class AmbiguousTime(ValueError):
 
 
 def spoken_time(when: datetime) -> str:
-    precision = '%I:%M:%S %p' if when.second else '%I:%M %p'
-    return when.strftime(precision).lstrip('0').lower()
+    hour = when.hour % 12 or 12
+    seconds = f':{when.second:02d}' if when.second else ''
+    suffix = 'am' if when.hour < 12 else 'pm'
+    return f'{hour}:{when.minute:02d}{seconds} {suffix}'
 
 
 @dataclass(frozen=True)

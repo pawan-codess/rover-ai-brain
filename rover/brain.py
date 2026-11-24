@@ -245,7 +245,8 @@ class Brain:
                 self.reminder_context = (normalized, self.companion.last_reminder_id, self.clock())
             return command
         if lower in ('time', 'what time is it', 'what time is it?'):
-            return f'It is {spoken_time(self.config.local_time(self.clock()))}.'
+            when = self.config.local_time(self.clock()).replace(second=0)
+            return f'It is {spoken_time(when)}.'
         return None
 
     def _model_answer(self, text, speak):
