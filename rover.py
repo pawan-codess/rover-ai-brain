@@ -9,6 +9,7 @@ from datetime import datetime
 from companion import Companion
 from runtime import LocalLLM, text_loop
 from audit_tools import normalize_command, validate_reply
+from memory_language import memory_intent, relevant_facts
 
 
 class Memory:
@@ -62,6 +63,13 @@ class Brain:
         lower = normalized.lower()
         if not text:
             return 'I did not catch that.'
+        intent = memory_intent(text)
+        if intent:
+            action, key, value = intent
+            if action == 'save':
+                self.memory.remember(key, value)
+                return 'Remembered.'
+            return self.memory.recall(key) or 'I have no saved value for that.'
         command = self.companion.command(normalized)
         if command is not None:
             return command
@@ -78,6 +86,9 @@ class Brain:
                 self.memory.forget(key)
                 return 'Forgotten.'
             return self.memory.recall(key) or 'I have no saved value for that.'
+        facts = relevant_facts(self.memory.db, text)
+        if facts and not self.provider:
+            return 'I remember: ' + '; '.join(f'{key}: {value}' for key, value in facts)
         self.history.append(('user', text))
         if self.provider:
             try:
