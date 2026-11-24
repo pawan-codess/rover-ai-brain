@@ -46,7 +46,7 @@ def test_network_failure():
             raise TimeoutError()
 
     mem = Memory(':memory:')
-    assert 'unavailable' in Brain(mem, Provider()).respond('hi')
+    assert Brain(mem, Provider()).respond('hi') == 'Hi!'
     mem.close()
 
 

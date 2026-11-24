@@ -8,7 +8,6 @@ PATTERNS = [
     (r'are you happy', 'I’m here to keep you company.'),
     (r'i[’\']m happy', 'That sounds like a good moment.'),
     (r'how are you(?: doing)?|what[’\']s up|how[’\']s it going', 'Doing well. How about you?'),
-    (r'who are you', 'I am {name}, your tabletop companion.'),
     (r'what can you do(?: for me)?', 'I can remember facts, set reminders, and tell you the time.'),
     (r'thank you|thanks(?: a lot)?', 'You are welcome.'),
     (r'goodbye|bye|see you', 'See you later!'),
@@ -50,7 +49,7 @@ class SmallTalk:
         self.indices[personality] = (index + 1) % len(order)
         return JOKES[self.last_joke]
 
-    def reply(self, text, personality, name, personal_name, greeting, today):
+    def reply(self, text, personality, name, personal_name, greeting, today, *, unavailable=False):
         for pattern, template in PATTERNS:
             match = re.fullmatch(pattern, text)
             if match:
@@ -63,4 +62,6 @@ class SmallTalk:
                     suffix=f', {personal_name}' if personal_name else '',
                     date=today.strftime('%A, %B ') + str(today.day) + today.strftime(', %Y'),
                 )
+        if unavailable:
+            return 'I couldn’t get an answer to that right now.'
         return LIMITS[personality]

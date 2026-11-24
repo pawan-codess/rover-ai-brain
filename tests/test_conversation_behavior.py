@@ -75,3 +75,15 @@ def test_clock_reply_needs_meridiem_and_preserves_minutes(brain):
     assert '2:05 am' in brain.respond('Remind me at 02:05 to study')
     assert brain.respond('Remind me that Dina is the goat') == 'When should I remind you?'
     assert 'remind you that Dina is the goat' in brain.respond('in two minutes')
+
+
+def test_cloud_unavailable_answers_basic_identity_without_stock_prefix(brain):
+    from rover.providers import FallbackProvider
+
+    class MockUnavailable:
+        def reply(self, history):
+            raise TimeoutError()
+
+    brain.provider = FallbackProvider(MockUnavailable())
+    assert brain.respond('What are you?') == 'I’m ROVER, your desk companion.'
+    assert brain.respond('Who was Einstein?') == 'I couldn’t get an answer to that right now.'
