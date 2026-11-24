@@ -350,7 +350,7 @@ class Gemini:
         method = 'streamGenerateContent?alt=sse' if stream else 'generateContent'
         url = f'{origin}{self.model}:{method}'
         prompt = self.prompt or system_prompt(
-            'ROVER', 'friendly', self.config.format_time(time.time()), []
+            'Rover', 'friendly', self.config.format_time(time.time()), []
         )
         body = {
             'systemInstruction': {'parts': [{'text': prompt}]},
@@ -431,7 +431,7 @@ class LocalLLM:
 
     def _request(self, history, stream):
         prompt = self.prompt or system_prompt(
-            'ROVER', 'friendly', self.config.format_time(time.time()), []
+            'Rover', 'friendly', self.config.format_time(time.time()), []
         )
         messages = [{'role': 'system', 'content': prompt}]
         messages.extend(

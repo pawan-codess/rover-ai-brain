@@ -291,7 +291,7 @@ class Brain:
         if lower == 'help':
             return TEXT_HELP
         if lower in ('end conversation', 'goodbye', 'bye', 'stop moving'):
-            self.reminder_draft = None
+            self.reminder_context = self.ambiguous_time = self.reminder_draft = None
         if lower == 'end conversation':
             self.reminder_context = None
             self.ambiguous_time = None
@@ -351,8 +351,7 @@ class Brain:
                 self.reminder_context = (normalized, self.companion.last_reminder_id, self.clock())
             return command
         if lower in ('who are you', 'what are you'):
-            name = self.name
-            return f'I’m {name.title() if name == "ROVER" else name}, your desk companion.'
+            return f'I’m {self.name}, your desk companion.'
         if lower in ('time', 'what time is it', 'what time is it?'):
             when = self.config.local_time(self.clock()).replace(second=0)
             return f'It is {spoken_time(when)}.'
@@ -431,7 +430,7 @@ class Brain:
 
     @property
     def name(self) -> str:
-        return self.memory.recall('_name') or 'ROVER'
+        return self.memory.recall('_name') or 'Rover'
 
     @property
     def personality(self) -> str:
