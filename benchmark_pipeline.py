@@ -10,6 +10,7 @@ import wave
 from pathlib import Path
 
 from audio_backends import EspeakTTS, VoskSTT, WhisperSTT
+from config import Config
 from neural_audio import PiperTTS
 from rover import Brain, Memory, configured_provider
 from voice import AdaptiveEnergyVAD
@@ -77,6 +78,7 @@ def benchmark(path, stt_factory, tts_factory, provider=None, runs=2, *, models=N
             stage = time.perf_counter()
             answer = brain.respond(text)
             finished = time.perf_counter()
+            timings['response_backend'] = brain.last_response_backend
             timings['response_ms'] = (finished - stage) * 1000
             timings['first_response_ready_ms'] = (finished - start) * 1000
             timings['synthesized_wav_bytes'] = len(tts.synthesize(answer))
@@ -117,10 +119,16 @@ def main():
     parser.add_argument('--espeak', default='espeak')
     parser.add_argument('--online', action='store_true')
     parser.add_argument('--local', action='store_true')
-    parser.add_argument('--local-port', type=int, default=8080)
+    parser.add_argument('--local-port', type=int, default=None)
     parser.add_argument('--runs', type=int, choices=range(1, 11), default=2)
     args = parser.parse_args()
-    provider = configured_provider(parser, args)
+    try:
+        config = Config.from_env()
+    except ValueError as exc:
+        parser.error(str(exc))
+    if args.local_port is None:
+        args.local_port = config.local_port
+    provider = configured_provider(parser, args, config)
     models = {'vad': 'adaptive_rms', 'reply': [
         name for enabled, name in ((args.online, 'gemini'), (args.local, 'llama.cpp'), (True, 'offline rules')) if enabled
     ]}

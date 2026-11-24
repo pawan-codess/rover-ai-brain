@@ -1,11 +1,12 @@
 """Provider fallback and shared model prompt construction."""
+import http.client
 import json
 import re
 import time
 
 from audit_tools import validate_reply
 
-PROVIDER_ERRORS = (OSError, ValueError, KeyError, IndexError, TypeError)
+PROVIDER_ERRORS = (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError, http.client.HTTPException)
 
 
 def system_prompt(name, personality, when, facts, style=''):
@@ -32,6 +33,7 @@ class FallbackProvider:
         self.failures = 0
         self.retry_at = float('-inf')
         self.prompt = None
+        self.last_backend = None
 
     def cloud_reply(self, history):
         if self.cloud is None or self.clock() < self.retry_at:
@@ -46,6 +48,7 @@ class FallbackProvider:
             return None
         self.failures = 0
         self.retry_at = float('-inf')
+        self.last_backend = 'gemini'
         return answer
 
     def reply(self, history):
@@ -54,15 +57,20 @@ class FallbackProvider:
             return answer
         if self.local is not None:
             self.local.prompt = self.prompt
-            return validate_reply(self.local.reply(history))
+            answer = validate_reply(self.local.reply(history))
+            self.last_backend = 'llama.cpp'
+            return answer
         raise ValueError('No model response available.')
+
+
+class StreamPlaybackError(RuntimeError):
+    """A failure from the audio device, distinct from a provider failure."""
 
 
 def speak_stream(deltas, speak):
     """Speak complete bounded phrases and return only the text delivered."""
     pending = ''
     spoken = []
-    playback_failed = False
     try:
         for delta in deltas:
             pending += delta
@@ -80,15 +88,17 @@ def speak_stream(deltas, speak):
                 if phrase:
                     try:
                         speak(phrase)
-                    except Exception:
-                        playback_failed = True
-                        raise
+                    except Exception as exc:
+                        raise StreamPlaybackError(str(exc)) from exc
                     spoken.append(phrase)
     except PROVIDER_ERRORS:
-        if playback_failed or not spoken:
+        if not spoken:
             raise
-        return ' '.join(spoken)
+        return validate_reply(' '.join(spoken))
     if pending.strip():
-        speak(pending.strip())
+        try:
+            speak(pending.strip())
+        except Exception as exc:
+            raise StreamPlaybackError(str(exc)) from exc
         spoken.append(pending.strip())
     return validate_reply(' '.join(spoken))

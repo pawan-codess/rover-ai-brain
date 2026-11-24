@@ -31,7 +31,7 @@ def main():
     parser.add_argument('--local', action='store_true')
     parser.add_argument('--local-port', type=int, default=config.local_port)
     args = parser.parse_args()
-    provider = configured_provider(parser, args)
+    provider = configured_provider(parser, args, config)
     memory = None
     try:
         memory = Memory(args.db)

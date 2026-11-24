@@ -9,11 +9,12 @@ from providers import read_json, system_prompt
 
 
 class LocalLLM:
-    def __init__(self, port=8080):
+    def __init__(self, port=8080, timeout=8):
         if not 1 <= port <= 65535:
             raise ValueError('Invalid port')
         self.url = f'http://127.0.0.1:{port}/v1/chat/completions'
         self.prompt = None
+        self.timeout = timeout
 
     def _open(self, history, stream=False):
         prompt = self.prompt or system_prompt('ROVER', 'friendly', Config().format_time(time.time()), [])
@@ -22,7 +23,7 @@ class LocalLLM:
         body = {'messages': messages, 'max_tokens': 128, 'temperature': 0.5, 'stream': stream}
         req = urllib.request.Request(self.url, json.dumps(body).encode(), {'Content-Type': 'application/json'})
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        return opener.open(req, timeout=8)
+        return opener.open(req, timeout=self.timeout)
 
     def reply(self, history):
         with self._open(history) as response:

@@ -11,7 +11,7 @@ import json
 import time
 from companion import Companion
 from runtime import TEXT_HELP, LocalLLM, text_loop
-from timeparse import Reminder, parse_time
+from timeparse import Reminder, parse_reminder, parse_time
 from audit_tools import normalize_command, validate_reply
 from memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
 
@@ -51,6 +51,11 @@ class Memory:
                 (user_id, user_id, 2 * retention),
             )
 
+            self.db.execute(
+                'DELETE FROM conversation WHERE id <= ('
+                'SELECT id FROM conversation ORDER BY id DESC LIMIT 1 OFFSET 20000)'
+            )
+
     def clear_conversation(self, user_id):
         with self.db:
             self.db.execute('DELETE FROM conversation WHERE user_id=?', (user_id,))
@@ -86,10 +91,11 @@ class Memory:
 
 
 class Gemini:
-    def __init__(self, key, model):
+    def __init__(self, key, model, timeout=6):
         if not re.fullmatch(r'[A-Za-z0-9._-]+', model):
             raise ValueError('Invalid model name')
         self.key, self.model = key, model
+        self.timeout = timeout
         self.prompt = None
 
     def reply(self, history):
@@ -101,7 +107,7 @@ class Gemini:
             'generationConfig': {'maxOutputTokens': 128},
         }
         request = urllib.request.Request(url, json.dumps(body).encode(), {'Content-Type': 'application/json', 'x-goog-api-key': self.key})
-        with urllib.request.urlopen(request, timeout=6) as response:
+        with urllib.request.urlopen(request, timeout=self.timeout) as response:
             data = read_json(response)
         return data['candidates'][0]['content']['parts'][0]['text']
 
@@ -146,6 +152,7 @@ class Brain:
         return self.respond(text, speak=speak)
 
     def respond(self, text, *, speak=None):
+        self.last_response_backend = 'offline rules'
         text = text.strip()
         if len(text) > 2000 or not text:
             return self._answer(text)
@@ -178,7 +185,6 @@ class Brain:
             pending = None
         incomplete = re.fullmatch(r'remind me to (.{1,200})', text, re.I)
         if incomplete:
-            from timeparse import parse_reminder
             try:
                 complete = parse_reminder(text, self.config.local_time(now))
             except ValueError:
@@ -262,10 +268,18 @@ class Brain:
                     if isinstance(self.provider, FallbackProvider):
                         cloud_answer = self.provider.cloud_reply(history)
                         if cloud_answer:
+                            self.last_response_backend = 'gemini'
                             return cloud_answer
                         local.prompt = self.provider.prompt
-                    return speak_stream(local.reply_stream(history), speak)
-                return validate_reply(self.provider.reply(history))
+                    answer = speak_stream(local.reply_stream(history), speak)
+                    self.last_response_backend = 'llama.cpp'
+                    return answer
+                answer = validate_reply(self.provider.reply(history))
+                self.last_response_backend = getattr(
+                    self.provider, 'last_backend',
+                    {LocalLLM: 'llama.cpp', Gemini: 'gemini'}.get(type(self.provider), 'custom provider'),
+                )
+                return answer
             except PROVIDER_ERRORS:
                 return self._offline(text, facts, unavailable=True)
         return self._offline(text, facts)
@@ -326,19 +340,20 @@ class Brain:
         return reply or limit
 
 
-def configured_provider(parser, args):
+def configured_provider(parser, args, config=None):
+    config = config or Config.from_env()
     cloud = local = None
     if args.online:
         key, model = os.getenv('GEMINI_API_KEY'), os.getenv('ROVER_MODEL')
         if not key or not model:
             parser.error('--online requires GEMINI_API_KEY and ROVER_MODEL.')
         try:
-            cloud = Gemini(key, model)
+            cloud = Gemini(key, model, config.cloud_timeout)
         except ValueError as exc:
             parser.error(str(exc))
     if args.local:
         try:
-            local = LocalLLM(args.local_port)
+            local = LocalLLM(args.local_port, config.local_timeout)
         except ValueError as exc:
             parser.error(str(exc))
     return FallbackProvider(cloud, local) if cloud or local else None
@@ -355,7 +370,7 @@ def main():
     parser.add_argument('--local', action='store_true')
     parser.add_argument('--local-port', type=int, default=config.local_port)
     args = parser.parse_args()
-    provider = configured_provider(parser, args)
+    provider = configured_provider(parser, args, config)
     memory = Memory(args.db)
     brain = Brain(memory, provider, config=config)
     try:
