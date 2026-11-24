@@ -1,6 +1,7 @@
 """Provider fallback and shared model prompt construction."""
 
 import http.client
+import io
 import json
 import os
 import queue
@@ -9,6 +10,7 @@ import threading
 import time
 import urllib.request
 from email.utils import parsedate_to_datetime
+from html import unescape
 
 from rover.config import Config
 from rover.text_normalize import validate_reply
@@ -59,21 +61,17 @@ def cloud_error_message(exc):
         429: 'Check the project quota and retry later.',
         503: 'The provider is temporarily unavailable.',
     }
-    detail = ''
-    try:
-        data = json.loads(exc.read(8192))
-        error = data.get('error', {})
-        detail = ' '.join(str(error.get(field) or '') for field in ('type', 'code', 'message'))
-    except (ValueError, OSError, TypeError, AttributeError, http.client.HTTPException):
-        pass
-    finally:
-        exc.close()
+    detail = _error_body(exc)
     for variable in ('GROQ_API_KEY', 'GEMINI_API_KEY'):
         secret = os.getenv(variable)
         if secret:
             detail = detail.replace(secret, '[redacted]')
     detail = re.sub(r'(?i)(?:bearer\s+)?(?:gsk_|AIza)[A-Za-z0-9_-]+', '[redacted]', detail)
-    detail = ' '.join(''.join(c for c in detail if c.isprintable() or c.isspace()).split())[:320]
+    detail = ' '.join(''.join(c for c in detail if c.isprintable() or c.isspace()).split())
+    if re.search(r'\berror(?:\s+code)?[\s:#]+1010\b', detail, re.I):
+        detail = 'Cloudflare error 1010. ' + detail
+        actions[403] = 'The edge rejected this client. Contact Groq support if it persists.'
+    detail = detail[:320]
     if 'model_permission_blocked_org' in detail:
         actions[403] = (
             'Ask an org admin to allow this model at https://console.groq.com/settings/limits'
@@ -81,6 +79,22 @@ def cloud_error_message(exc):
     elif 'model_permission_blocked_project' in detail:
         actions[403] = 'Allow this model at https://console.groq.com/settings/project/limits'
     return ' '.join(part for part in (f'HTTP {exc.code}.', detail, actions.get(exc.code)) if part)
+
+
+def _error_body(exc):
+    try:
+        raw = exc.read(8192)
+    except (OSError, http.client.HTTPException):
+        return ''
+    finally:
+        exc.close()
+    try:
+        error = json.loads(raw).get('error', {})
+        return ' '.join(str(error.get(field) or '') for field in ('type', 'code', 'message'))
+    except (ValueError, TypeError, AttributeError):
+        text = raw.decode('utf-8', errors='replace')
+        text = re.sub(r'<(script|style)\b[^>]*>.*?</\1>', ' ', text, flags=re.I | re.S)
+        return unescape(re.sub(r'<[^>]*>', ' ', text))
 
 
 def read_json(response):
@@ -535,23 +549,58 @@ class LocalLLM:
 
 
 class ChatCloud(LocalLLM):
-    """Groq chat completions with the existing bounded SSE reader."""
+    """Groq model listing and completions over the official SDK."""
 
     def __init__(self, key, model, config):
         super().__init__(timeout=config.cloud_timeout, config=config)
         if not re.fullmatch(r'[A-Za-z0-9._/-]+', model):
             raise ValueError('Invalid Groq model name.')
+        try:
+            from groq import Groq
+        except ImportError as exc:
+            raise ValueError('Install requirements-groq.txt to use Groq.') from exc
         self.service = 'groq'
-        self.url = 'https://api.groq.com/openai/v1/chat/completions'
         self.key, self.model = key, model
+        # Rover already applies deadlines and failover. Avoid SDK retries underneath it.
+        self.client = Groq(
+            api_key=key, base_url='https://api.groq.com', timeout=self.timeout, max_retries=0
+        )
+
+    def _translate_error(self, exc):
+        from groq import APIConnectionError, APIError, APIStatusError, APITimeoutError
+        from httpx import ProxyError, RequestError, TimeoutException
+
+        if isinstance(exc, (APITimeoutError, TimeoutException)):
+            return TimeoutError('Groq request timed out.')
+        if isinstance(exc, (APIConnectionError, RequestError)):
+            reason = exc.__cause__ if isinstance(exc, APIConnectionError) else exc
+            if isinstance(reason, ProxyError):
+                status = re.search(r'\b[45]\d{2}\b', str(reason))
+                if status:
+                    return urllib.error.URLError(f'Tunnel connection failed: {status[0]}')
+            return urllib.error.URLError('Groq connection failed.')
+        if isinstance(exc, APIStatusError):
+            response = exc.response
+            # Keep secret material out of the common HTTPError diagnostics.
+            body = response.content[:8192].replace(self.key.encode(), b'[redacted]')
+            return urllib.error.HTTPError(
+                'https://api.groq.com',
+                exc.status_code,
+                'Groq request failed',
+                response.headers,
+                io.BytesIO(body),
+            )
+        if isinstance(exc, APIError):
+            return ValueError('Groq returned an invalid response.')
+        return exc
 
     def available_models(self):
-        request = urllib.request.Request('https://api.groq.com/openai/v1/models')
-        request.add_unredirected_header('Authorization', f'Bearer {self.key}')
-        with urllib.request.urlopen(request, timeout=self.timeout) as response:
-            return sorted(row['id'] for row in read_json(response)['data'])
+        try:
+            return sorted(row.id for row in self.client.models.list().data)
+        except Exception as exc:
+            raise self._translate_error(exc) from None
 
-    def _open(self, history, stream=False, *, deadline=None):
+    def _complete(self, history, *, stream, deadline):
         body = self._request(history, stream)
         body.update(model=self.model, max_completion_tokens=256)
         del body['max_tokens']
@@ -559,15 +608,45 @@ class ChatCloud(LocalLLM):
             body.update(reasoning_effort='low', include_reasoning=False)
         elif self.model == 'qwen/qwen3.8-27b':
             body.update(reasoning_effort='none')
-        request = urllib.request.Request(
-            self.url,
-            json.dumps(body).encode(),
-            {'Content-Type': 'application/json', 'Authorization': f'Bearer {self.key}'},
-        )
         remaining = self.timeout if deadline is None else deadline - time.monotonic()
         if remaining <= 0:
             raise TimeoutError('Cloud first-phrase deadline exceeded.')
-        return urllib.request.urlopen(request, timeout=min(self.timeout, remaining))
+        return self.client.chat.completions.create(**body, timeout=min(self.timeout, remaining))
+
+    def reply(self, history, *, deadline=None):
+        try:
+            completion = self._complete(history, stream=False, deadline=deadline)
+            return validate_reply(completion.choices[0].message.content)
+        except Exception as exc:
+            raise self._translate_error(exc) from None
+
+    def reply_stream(self, history, *, deadline=None):
+        try:
+            with self._complete(history, stream=True, deadline=deadline) as stream:
+                yield from self._visible_deltas(stream)
+        except Exception as exc:
+            raise self._translate_error(exc) from None
+
+    @staticmethod
+    def _visible_deltas(stream):
+        received = 0
+        finished = False
+        for index, chunk in enumerate(stream):
+            if index >= 4096:
+                raise ValueError('Too many Groq stream events.')
+            if not chunk.choices:
+                continue
+            choice = chunk.choices[0]
+            content = choice.delta.content
+            if content:
+                yield content[: 2000 - received]
+                received += len(content)
+                if received >= 2000:
+                    return
+            if choice.finish_reason in ('stop', 'length'):
+                finished = True
+        if not finished or not received:
+            raise ValueError('Groq stream ended without a complete text reply.')
 
 
 def _configured_cloud(service, config, *, alternate=None):

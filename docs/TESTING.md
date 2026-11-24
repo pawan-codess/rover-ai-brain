@@ -374,3 +374,43 @@ On the laptop, first check authenticated Groq generation. Then test a name corre
 an offline reminder and the same provider prompts. The expectation is fewer needless
 cloud requests and fewer incorrect saved facts; physical wake accuracy and end-to-end
 latency still require your recordings and device measurements.
+
+### Groq SDK transport and GPT-OSS 120B
+
+Update from the repository root in Windows PowerShell:
+
+```powershell
+git fetch origin
+git switch --track origin/feature/groq-sdk-transport
+./.venv/Scripts/python.exe -m pip install -r requirements-groq.txt
+powershell -NoProfile -ExecutionPolicy Bypass -File ./rover-voice.ps1 -CheckCloud -GroqModel openai/gpt-oss-120b
+```
+
+For an existing local branch, switch to it and run `git pull --ff-only`. Enter your
+Groq key at the hidden prompt and approve the small streaming completion. The model
+list and completion both use the official Groq SDK; the checker makes no fallback call.
+Playground success is useful model evidence, while the checker verifies your project key
+and laptop transport. Its first-text and total times measure the API call, separate from
+Playground and voice latency.
+
+Once the streamed check passes, start with the same model and Gemini backup:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File ./rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -GroqModel openai/gpt-oss-120b -TestJarvis
+```
+
+Drop `-TestJarvis` only once your validated Hey Rover model is installed. You can use
+another model with `-GroqModel` or `ROVER_GROQ_MODEL`. The default stays GPT-OSS 20B
+unless you specify a model. The launcher restores credentials and model settings on exit.
+
+For Python 3.11 on Raspberry Pi OS 64-bit, install the same optional requirements in your
+virtual environment with `python -m pip install -r requirements-groq.txt`. Wheel resolution
+was verified against Linux aarch64, including the compiled pydantic-core dependency.
+Native Pi execution and authenticated inference still need target testing.
+
+The SDK runs with zero automatic retries so Rover retains its own timeout and fallback policy.
+Diagnostics show bounded, redacted text from JSON and non-JSON failures, including edge code 1010
+when present. If the SDK still reports an edge rejection, share the sanitized diagnostic with
+Groq support. For project or account restrictions, use only an authorized model or ask the
+administrator. See the [official SDK](https://github.com/groq/groq-python) and the
+[reported urllib incident](https://github.com/devinilabs/claude-watch/issues/2).

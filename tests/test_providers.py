@@ -192,29 +192,47 @@ def test_mock_timeout_cooldown_skips_cloud_and_keeps_local_question():
 
 
 def test_mock_groq_stream_receives_preserved_context_after_gemini_failure(monkeypatch):
-    from io import BytesIO
     from urllib.error import HTTPError
+
+    import pytest
 
     from rover.config import Config
     from rover.providers import ChatCloud, Gemini
 
+    groq = pytest.importorskip('groq')
+    httpx = pytest.importorskip('httpx')
+    original = groq.Groq
     sent = []
 
     def open_mock(request, timeout):
-        sent.append((request.full_url, json.loads(request.data)))
-        if 'googleapis' in request.full_url:
-            raise HTTPError(request.full_url, 503, 'busy', {}, None)
+        assert 'googleapis' in request.full_url
+        raise HTTPError(request.full_url, 503, 'busy', {}, None)
+
+    def groq_request(request):
+        assert request.url.path == '/openai/v1/chat/completions'
         assert request.headers['Authorization'] == 'Bearer groq-test'
-        return BytesIO(
-            b'data: {"choices":[{"delta":{"content":"A real answer would go here."}}]}\n'
-            b'data: [DONE]\n'
+        sent.append(json.loads(request.content))
+        return httpx.Response(
+            200,
+            headers={'Content-Type': 'text/event-stream'},
+            content=b'data: {"choices":[{"delta":{"content":"A real answer would go here."},'
+            b'"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
         )
 
     monkeypatch.setattr('urllib.request.urlopen', open_mock)
+    monkeypatch.setattr(
+        groq,
+        'Groq',
+        lambda **kwargs: original(
+            **kwargs,
+            http_client=httpx.Client(transport=httpx.MockTransport(groq_request)),
+        ),
+    )
     provider = FallbackProvider(
         Gemini('test-key', 'gemini-3.1-flash-lite', retry_503=False),
-        secondary=ChatCloud('groq-test', 'openai/gpt-oss-20b', Config()),
+        secondary=ChatCloud('groq-test', 'openai/gpt-oss-120b', Config()),
     )
     assert provider.cloud_reply([('user', 'Original question')], lambda _: None)
     assert provider.last_backend == 'groq'
-    assert sent[1][1]['messages'][-1] == {'role': 'user', 'content': 'Original question'}
+    assert sent[0]['model'] == 'openai/gpt-oss-120b'
+    assert sent[0]['messages'][-1] == {'role': 'user', 'content': 'Original question'}
