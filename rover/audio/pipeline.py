@@ -73,6 +73,7 @@ class VoicePipeline:
         self.onset_frames = onset_frames or silence_frames
         self.min_voiced_frames = min_voiced_frames
         self.voiced_frames = 0
+        self.empty_recovery_used = False
         self.recover = recover
         self.acknowledge_wake = acknowledge_wake
         self.last_speech = None
@@ -157,6 +158,7 @@ class VoicePipeline:
         if self.state == State.IDLE:
             started = self.clock()
             if self.wake(frame):
+                self.empty_recovery_used = False
                 self.emit(
                     'wake',
                     'Wake word detected.',
@@ -208,7 +210,17 @@ class VoicePipeline:
         try:
             text = self._transcribe()
             if not text:
+                if (
+                    self.recover
+                    and self.followup_seconds
+                    and self.state == State.TRANSCRIBING
+                    and not self.empty_recovery_used
+                ):
+                    self.empty_recovery_used = True
+                    self.emit('retry', 'No words recognized. You can try once more.')
+                    reopen = True
                 return None
+            self.empty_recovery_used = False
             self.emit('you', text)
             normalized = normalize_command(text).lower().replace('’', "'")
             expression = {"i'm happy": State.HAPPY, "i'm sad": State.SAD}.get(normalized)
@@ -253,7 +265,7 @@ class VoicePipeline:
         text = self.stt.transcribe(b''.join(frames)).strip()
         self._timing('Transcription', started, audio_ms=len(frames) * 80)
         if not text:
-            self.emit('no transcript', 'Speech could not be transcribed. Try the wake word again.')
+            self.emit('no transcript', 'Speech could not be transcribed.')
         return text
 
     def _timing(self, stage: str, start: float, **details) -> None:
@@ -308,6 +320,9 @@ class VoicePipeline:
         following = bool(reopen and self.followup_seconds)
         self.reset_capture(keep_ambient=following, to_idle=not following)
         if following:
-            self.followup_until = self.clock() + self.followup_seconds
-            self.emit('follow-up', f'Listening for {self.followup_seconds:g} seconds.')
+            seconds = (
+                min(4, self.followup_seconds) if self.empty_recovery_used else self.followup_seconds
+            )
+            self.followup_until = self.clock() + seconds
+            self.emit('follow-up', f'Listening for {seconds:g} seconds.')
             self.set_state(State.LISTENING)

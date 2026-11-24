@@ -39,6 +39,7 @@ class SmallTalk:
     def __init__(self):
         self.indices = dict.fromkeys(ORDERS, 0)
         self.last_joke = None
+        self.unavailable_count = 0
 
     def joke(self, personality: str) -> str:
         order = ORDERS[personality]
@@ -53,6 +54,7 @@ class SmallTalk:
         for pattern, template in PATTERNS:
             match = re.fullmatch(pattern, text)
             if match:
+                self.unavailable_count = 0
                 if template == '{joke}':
                     return self.joke(personality)
                 return template.format(
@@ -63,5 +65,12 @@ class SmallTalk:
                     date=today.strftime('%A, %B ') + str(today.day) + today.strftime(', %Y'),
                 )
         if unavailable:
-            return 'I couldn’t get an answer to that right now.'
+            replies = (
+                'I couldn’t get an answer to that right now.',
+                'I’m stuck on that one.',
+                'I don’t have a reliable answer for you.',
+            )
+            reply = replies[self.unavailable_count % len(replies)]
+            self.unavailable_count += 1
+            return reply
         return LIMITS[personality]

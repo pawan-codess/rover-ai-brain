@@ -12,7 +12,33 @@ NUMBERS.update(
 )
 DURATION = rf'(?:[+-]?\d+|{"|".join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)'
 CLOCK_TIME = r'\d{1,2}(?::\d{2})?(?: ?[ap]m)?'
-TIMING = rf'(?:in {DURATION}|(?:every day |tomorrow )?at {CLOCK_TIME})'
+WORD_CLOCK = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)'
+DAY_PART = r'(?: in the (?:morning|afternoon|evening)| at night)'
+SPOKEN_CLOCK = rf"(?:{WORD_CLOCK}|\d{{1,2}})(?: o['’]clock)?(?: ?[ap]m|{DAY_PART})?"
+TIMING = (
+    rf'(?:in {DURATION}|(?:every day |tomorrow )?at (?:{CLOCK_TIME}{DAY_PART}?|{SPOKEN_CLOCK}))'
+)
+
+
+def normalize_spoken_time(text: str) -> str:
+    def clock(match):
+        prefix, hour, suffix = match.groups()
+        number = NUMBERS.get(hour, hour)
+        period = {
+            ' in the morning': ' am',
+            ' in the afternoon': ' pm',
+            ' in the evening': ' pm',
+            ' at night': ' pm',
+        }.get(suffix, suffix or '')
+        return f'{prefix}{number}{period}'
+
+    return re.sub(
+        rf"(^at | at |^)(?:({WORD_CLOCK}|\d{{1,2}}))(?: o['’]clock)?( ?[ap]m|{DAY_PART})?$",
+        clock,
+        text,
+    )
+
+
 EXAMPLE = 'Choose a time such as in 10 minutes, at 5 pm, or tomorrow at 9 am.'
 
 
@@ -38,7 +64,7 @@ class Reminder:
 
 
 def parse_time(value: str, now: datetime) -> tuple[float, bool]:
-    text = value.lower()
+    text = normalize_spoken_time(value.lower())
     daily = text.startswith('every day ')
     tomorrow = text.startswith('tomorrow ')
     relative = re.fullmatch(rf'in ({DURATION})', text)

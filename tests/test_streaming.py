@@ -140,3 +140,10 @@ def test_mock_first_phrase_deadline_does_not_wait_for_socket(monkeypatch):
     finally:
         release.set()
     assert completed.wait(1)
+
+
+def test_short_sentences_in_one_chunk_are_spoken_together():
+    spoken = []
+    reply = "I'm doing alright. How's your afternoon going?"
+    assert speak_stream(iter([reply]), spoken.append) == reply
+    assert spoken == [reply]

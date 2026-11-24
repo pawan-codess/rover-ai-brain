@@ -85,5 +85,31 @@ def test_cloud_unavailable_answers_basic_identity_without_stock_prefix(brain):
             raise TimeoutError()
 
     brain.provider = FallbackProvider(MockUnavailable())
-    assert brain.respond('What are you?') == 'I’m ROVER, your desk companion.'
+    assert brain.respond('What are you?') == 'I’m Rover, your desk companion.'
     assert brain.respond('Who was Einstein?') == 'I couldn’t get an answer to that right now.'
+
+
+def test_reminder_draft_keeps_label_through_unrecognized_spoken_time(brain):
+    assert 'what should I remind' in brain.respond('Can you remind me of something?')
+    assert brain.respond('Going to the gym.') == 'When should I remind you?'
+    assert 'catch the time' in brain.respond('At full clock in the evening.')
+    assert 'go to the gym at 4:00 pm' in brain.respond("At four o'clock in the evening.")
+    assert 'go to the gym' in brain.respond('List reminders')
+
+
+def test_reminder_draft_time_first_can_be_corrected_or_cancelled(brain):
+    brain.respond('Can you remind me of something?')
+    assert brain.respond('At five.') == 'AM or PM?'
+    assert 'What should I' in brain.respond('pm')
+    assert 'What should I' in brain.respond('Actually at six in the evening.')
+    assert 'study at 6:00 pm' in brain.respond('Study.').lower()
+    brain.respond('Can you remind me of something?')
+    brain.respond('At seven in the evening.')
+    assert 'dropped' in brain.respond('Cancel that.')
+    assert 'at 7:00' not in brain.respond('List reminders')
+
+
+def test_one_turn_spoken_hour_requires_meridiem(brain):
+    assert brain.respond('Remind me to go to the gym at five.') == 'AM or PM?'
+    assert brain.respond('List reminders') == 'No reminders.'
+    assert 'go to the gym at 5:00 pm' in brain.respond('Remind me to go to the gym at five pm.')
