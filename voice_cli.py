@@ -26,7 +26,7 @@ def main():
     provider = configured_provider(parser, args)
     memory = Memory(args.db)
     try:
-        pipeline = VoicePipeline(Brain(memory, provider, config=config), VoskSTT(args.vosk_model), PiperTTS(args.piper_model) if args.piper_model else EspeakTTS(args.espeak), OpenWake(args.wake_model), vad=SileroVAD() if args.silero else energy_vad)
+        pipeline = VoicePipeline(Brain(memory, provider, config=config), VoskSTT(args.vosk_model), PiperTTS(args.piper_model) if args.piper_model else EspeakTTS(args.espeak), OpenWake(args.wake_model), vad=SileroVAD() if args.silero else energy_vad, followup_seconds=config.followup_seconds)
         print('Listening for configured wake word. Ctrl+C to exit.', flush=True)
         run_microphone(pipeline)
     except KeyboardInterrupt:

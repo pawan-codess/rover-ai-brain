@@ -1,6 +1,8 @@
 """Bounded half-duplex voice orchestration, with injectable audio backends."""
 import struct
 import queue
+import time
+from audit_tools import normalize_command
 from interfaces import Event, GestureDetected, TouchDetected
 from enum import Enum
 from typing import Protocol
@@ -30,12 +32,17 @@ def energy_vad(frame: bytes, threshold: int = 500) -> bool:
 
 
 class VoicePipeline:
-    def __init__(self, brain, stt, tts, wake, vad=energy_vad, silence_frames=10, max_frames=150, *, on_state=None, activation_gesture="wave"):
+    def __init__(self, brain, stt, tts, wake, vad=energy_vad, silence_frames=10, max_frames=150, *, on_state=None, activation_gesture="wave", followup_seconds=8, clock=time.monotonic):
         if not 0 < silence_frames <= max_frames:
             raise ValueError('Invalid frame limits')
         self.brain, self.stt, self.tts = brain, stt, tts
         self.wake, self.vad = wake, vad
         self.silence_frames, self.max_frames = silence_frames, max_frames
+        if not 0 <= followup_seconds <= 30:
+            raise ValueError('Invalid follow-up duration')
+        self.followup_seconds = followup_seconds
+        self.clock = clock
+        self.followup_until = None
         self.on_state = on_state
         self.activation_gesture = activation_gesture
         self.events = queue.Queue(maxsize=64)
@@ -76,6 +83,17 @@ class VoicePipeline:
         ):
             self.set_state(State.LISTENING)
 
+    def reset_capture(self):
+        self.frames.clear()
+        self.quiet = 0
+        self.heard = False
+        self.followup_until = None
+        if hasattr(self.vad, 'reset'):
+            self.vad.reset()
+        if hasattr(self.wake, 'reset'):
+            self.wake.reset()
+        self.set_state(State.IDLE)
+
     def feed(self, frame: bytes):
         if len(frame) != 2560:
             raise ValueError('Expected 80 ms of 16 kHz mono PCM16')
@@ -85,12 +103,20 @@ class VoicePipeline:
             return None
         if self.state != State.LISTENING:
             return None
+        if self.followup_until is not None and not self.heard and self.clock() >= self.followup_until:
+            self.reset_capture()
+            return self.feed(frame)
         self.frames.append(frame)
         if self.vad(frame):
             self.heard = True
             self.quiet = 0
         else:
             self.quiet += 1
+        if self.followup_until is not None and not self.heard:
+            if len(self.frames) > 2:
+                self.frames.pop(0)
+            return None
+        reopen = False
         if self.quiet < self.silence_frames and len(self.frames) < self.max_frames:
             return None
         try:
@@ -115,11 +141,10 @@ class VoicePipeline:
                 answer = self.brain.respond(text)
             if not spoke:
                 speak_chunk(answer)
+            reopen = normalize_command(text).lower() not in ('stop moving', 'goodbye', 'end conversation')
             return answer
         finally:
-            self.set_state(State.IDLE)
-            self.frames.clear()
-            self.quiet = 0
-            self.heard = False
-            if hasattr(self.vad, 'reset'):
-                self.vad.reset()
+            self.reset_capture()
+            if reopen and self.followup_seconds:
+                self.followup_until = self.clock() + self.followup_seconds
+                self.set_state(State.LISTENING)

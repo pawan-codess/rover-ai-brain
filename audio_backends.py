@@ -87,16 +87,13 @@ def run_microphone(pipeline):
             frame, overflow = stream.read(1280)
             if overflow:
                 raise RuntimeError('Microphone overflow; restart voice mode')
-            before = pipeline.state
             try:
                 pipeline.feed(bytes(frame))
             finally:
-                if before == State.LISTENING and pipeline.state == State.IDLE:
-                    if hasattr(pipeline.wake, 'reset'):
-                        pipeline.wake.reset()
-                    if not stream.active:
-                        time.sleep(0.15)
-                        stream.start()
+                if not stream.active:
+                    time.sleep(0.15)
+                    stream.start()
+
     finally:
         pipeline.stt = original
         stream.close()

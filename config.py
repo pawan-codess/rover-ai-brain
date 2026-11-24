@@ -11,6 +11,7 @@ class Config:
     local_port: int = 8080
     history_turns: int = 6
     history_retention: int = 100
+    followup_seconds: float = 8
 
     def __post_init__(self):
         if not -720 <= self.utc_offset_minutes <= 840:
@@ -19,6 +20,8 @@ class Config:
             raise ValueError('ROVER_LOCAL_PORT must be between 1 and 65535.')
         if not 1 <= self.history_turns <= 20 or not 0 <= self.history_retention <= 500:
             raise ValueError('History context must be 1–20 turns and retention 0–500 turns.')
+        if not 0 <= self.followup_seconds <= 30:
+            raise ValueError('ROVER_FOLLOWUP_SECONDS must be between 0 and 30.')
         if not self.db_path.strip():
             raise ValueError('ROVER_DB must contain a database path.')
 
@@ -29,9 +32,10 @@ class Config:
             port = int(os.getenv('ROVER_LOCAL_PORT', '8080'))
             turns = int(os.getenv('ROVER_HISTORY_TURNS', '6'))
             retention = int(os.getenv('ROVER_HISTORY_RETENTION', '100'))
+            followup = float(os.getenv('ROVER_FOLLOWUP_SECONDS', '8'))
         except ValueError as exc:
-            raise ValueError('Timezone, port and history environment settings must be integers.') from exc
-        return cls(offset, os.getenv('ROVER_DB', 'rover.db'), port, turns, retention)
+            raise ValueError('Timezone, port and history require integers and follow-up requires a number.') from exc
+        return cls(offset, os.getenv('ROVER_DB', 'rover.db'), port, turns, retention, followup)
 
     @property
     def timezone(self):
