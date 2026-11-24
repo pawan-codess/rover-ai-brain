@@ -57,19 +57,18 @@ class SileroVAD:
         self.pending = b''
         self.last = False
 
+    def _samples(self, chunk: bytes):
+        samples = [x[0] / 32768 for x in struct.iter_unpack('<h', chunk)]
+        return self.torch.tensor(samples, dtype=self.torch.float32)
+
     def __call__(self, frame):
-        import struct
 
         self.pending += frame
         hits = []
         while len(self.pending) >= 1024:
             chunk, self.pending = self.pending[:1024], self.pending[1024:]
-            samples = [x[0] / 32768 for x in struct.iter_unpack('<h', chunk)]
             with self.torch.no_grad():
-                hits.append(
-                    self.model(self.torch.tensor(samples, dtype=self.torch.float32), 16000).item()
-                    >= self.threshold
-                )
+                hits.append(self.model(self._samples(chunk), 16000).item() >= self.threshold)
         if hits:
             self.last = any(hits)
         return self.last
