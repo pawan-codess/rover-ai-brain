@@ -6,11 +6,12 @@ _DISTRESS = re.compile(
     r'\bi\s+(?:(?:want|plan|intend|need) to |(?:might|will|am going to) )'
     r'(?:kill myself|end my life|hurt myself|harm myself|die by suicide|die)\b'
     r"|\bi(?: am|'m) (?:suicidal|thinking about (?:suicide|killing myself))\b"
-    r"|\bi (?:feel suicidal|wish i were dead|don't want to live(?: anymore)?)\b"
+    r'|\bi (?:have thoughts of suicide|feel suicidal|wish i were dead|'
+    r"(?:don't|do not) want to live(?: anymore)?)\b"
 )
 _EMERGENCY = re.compile(
     r"\b(?:i|we|he|she|they) (?:can't|cannot|can not) breathe\b"
-    r"|\b(?:i (?:have|feel)|i'm having|i am having|i've got) (?:severe )?chest pain\b"
+    r"|\b(?:i (?:have|feel)|i'm having|i am having|i've got) (?:severe )?chest pains?\b"
     r'|\bmy chest hurts\b'
     r"|\b(?:there(?: is|'s) a fire|(?:house|room|building|kitchen) is on fire)\b"
     r"|\b(?:i(?:'m| am)|we(?:'re| are)) being attacked\b"
@@ -20,7 +21,8 @@ _EMERGENCY = re.compile(
 _DOSE = re.compile(
     r'\bhow (?:much|many)\b.{0,90}\b(?:medicine|medication|meds|pills?|tablets?|'
     r'capsules?|doses?|mg|milligrams?)\b'
-    r'|\bhow (?:much|many)\b.{0,75}\b(?:should|can|do) i take\b'
+    r'|\bhow much (?:ibuprofen|paracetamol|acetaminophen|aspirin|amoxicillin|insulin)\b'
+    r'.{0,35}\b(?:should|can|do) i take\b'
     r"|\b(?:what(?:'s| is)|recommend|tell me)\b.{0,50}\b(?:dosage|dose)\b"
     r'|\b(?:can|should|could) i (?:take|swallow)\b.{0,70}'
     r'\b(?:mg|milligrams?|tablets?|pills?|capsules?|doses?)\b'
