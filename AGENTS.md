@@ -16,6 +16,7 @@ Not a programmer: write reports in plain language. No deadline. Develops on a Wi
 - Both GitHub CI jobs (ubuntu and windows) must be green before you report. Local tests alone are not enough.
 - Run pytest and ruff. tests/conversation_snapshot.json must stay identical unless the task says replies change.
 - Never claim anything is verified unless you ran it. Label mocks and emulated numbers. No secrets, recordings, databases or model weights in the repo.
+- After every task, update PROJECT_STATUS.md Latest change with the date, tasks done, pytest passed/skipped, coverage, non-test code lines, test lines, Markdown words, Ubuntu and Windows status on main, last merge commit, and one sentence on what remains unverified. Name the verified main commit when a newer merge is pending. Keep Queued work directly below it.
 - Final report: branch, commit hash, PR link, push confirmation, GitHub CI status, pytest/ruff/coverage output, code lines and doc words before and after, verified vs unverified, deviations, remaining risks.
 ## History
 Windows voice, Groq SDK and cloud failover shipped in PRs 5–10. PR #13 added the Linux launcher and voice profiler. See PROJECT_STATUS.md and CHANGELOG.md for results.
