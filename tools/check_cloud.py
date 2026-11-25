@@ -10,10 +10,15 @@ from rover.providers import PROVIDER_ERRORS, ChatCloud, _configured_cloud, cloud
 PROMPT = [('user', 'Reply with just the word OK.')]
 
 
+def listed_models(provider):
+    """Query the provider directly without sending a conversation."""
+    return set(provider.available_models())
+
+
 def check(provider, name, *, complete):
     if isinstance(provider, ChatCloud):
         try:
-            models = provider.available_models()
+            models = listed_models(provider)
         except PROVIDER_ERRORS as exc:
             print(f'[CHECK] Groq model listing failed: {cloud_error_message(exc)}')
             return False

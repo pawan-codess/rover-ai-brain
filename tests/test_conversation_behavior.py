@@ -85,7 +85,7 @@ def test_cloud_unavailable_answers_basic_identity_without_stock_prefix(brain):
             raise TimeoutError()
 
     brain.provider = FallbackProvider(MockUnavailable())
-    assert brain.respond('What are you?') == 'I’m Rover, your desk companion.'
+    assert brain.respond('What are you?') == 'I’m ROVER, your desk companion.'
     assert brain.respond('Who was Einstein?') == 'I couldn’t get an answer to that right now.'
 
 

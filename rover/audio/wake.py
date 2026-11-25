@@ -29,8 +29,10 @@ class OpenWake:
         model = model or default_wake_model()
         if model.lower().endswith('.onnx') and not Path(model).is_file():
             raise ValueError(
-                f'Wake model missing: {model}. Install the Hey Rover ONNX model. '
-                'Use --wake-model hey_jarvis only for testing.'
+                f'Wake model missing: {model}. Follow docs/HEY_ROVER.md, then copy the '
+                'accepted hey_rover.onnx to that exact path. For microphone testing only, '
+                'run python -m tools.voice_launcher --setup --test-jarvis once, then '
+                'python -m tools.voice_launcher --test-jarvis.'
             )
         from openwakeword.model import Model
 

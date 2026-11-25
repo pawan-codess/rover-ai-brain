@@ -4,6 +4,7 @@ import argparse
 import importlib
 
 COMMANDS = {
+    'doctor': 'doctor',
     'check-models': 'check_backends',
     'check-cloud': 'check_cloud',
     'compare-providers': 'compare_providers',

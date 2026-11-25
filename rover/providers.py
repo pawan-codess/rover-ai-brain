@@ -6,11 +6,13 @@ import json
 import os
 import re
 import time
+import urllib.parse
 import urllib.request
 from email.utils import parsedate_to_datetime
 from html import unescape
 
 from rover.config import Config, cloud_services
+from rover.identity import DEFAULT_NAME, IDENTITY
 from rover.streaming import (
     PROVIDER_ERRORS as PROVIDER_ERRORS,
 )
@@ -28,6 +30,7 @@ from rover.text_normalize import validate_reply
 
 def system_prompt(name, personality, when, facts, style=''):
     return (
+        f'{IDENTITY}\n\n'
         f'Your name is {name}. Be a {personality} companion. Local date and time: {when}. '
         'Talk like a relaxed, considerate friend. For ordinary conversation, use everyday words '
         'and one or two short sentences. Answer directly. A little dry wit is fine when it fits. '
@@ -243,12 +246,33 @@ class Gemini:
         self.config = config if config is not None else Config()
         self.prompt = None
 
+    def available_models(self):
+        deadline = time.monotonic() + self.timeout
+        origin = 'https://generativelanguage.googleapis.com/v1beta/models'
+        token = ''
+        models = set()
+        for _ in range(10):
+            query = {'pageSize': 1000}
+            if token:
+                query['pageToken'] = token
+            request = urllib.request.Request(
+                f'{origin}?{urllib.parse.urlencode(query)}', headers={'x-goog-api-key': self.key}
+            )
+            with self._open(request, deadline) as response:
+                page = read_json(response)
+            for entry in page['models']:
+                models.add(entry['name'].removeprefix('models/'))
+            token = page.get('nextPageToken')
+            if not token:
+                return sorted(models)
+        raise ValueError('Model listing exceeded ten pages.')
+
     def _request(self, history, *, stream=False):
         origin = 'https://generativelanguage.googleapis.com/v1beta/models/'
         method = 'streamGenerateContent?alt=sse' if stream else 'generateContent'
         url = f'{origin}{self.model}:{method}'
         prompt = self.prompt or system_prompt(
-            'Rover', 'friendly', self.config.format_time(time.time()), []
+            DEFAULT_NAME, 'friendly', self.config.format_time(time.time()), []
         )
         body = {
             'systemInstruction': {'parts': [{'text': prompt}]},
@@ -373,7 +397,7 @@ class ChatCloud:
 
     def _messages(self, history):
         prompt = self.prompt or system_prompt(
-            'Rover', 'friendly', self.config.format_time(time.time()), []
+            DEFAULT_NAME, 'friendly', self.config.format_time(time.time()), []
         )
         return [{'role': 'system', 'content': prompt}] + [
             {'role': 'assistant' if role == 'model' else 'user', 'content': text}

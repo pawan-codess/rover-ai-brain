@@ -1,24 +1,16 @@
 # Release notes
 
-## Integration preparation
+- PRs #5–10 shipped Windows voice, Ryan Piper, Whisper, streamed playback,
+  bounded cloud failover, Groq SDK, reminders, fact confirmation and wake tools.
+  The earlier Windows user voice test succeeded.
+- Integration added Linux launch, voice profiling and background speech model loading.
+  Local inference was removed. Groq and Gemini can be ordered with offline fallback.
+- PRs #17–18 added failure recovery, crisis and dosage replies, local privacy
+  commands, and immediate cooldown and phrasing regressions.
+- Readiness adds doctor, a systemd unit, held-out wake evaluation and factual
+  robot identity.
 
-- Added a Bash launcher and a shared diagnostic command index with compatible legacy entry points.
-- Moved model stream reading/playback into its own module and tagged the working Windows baseline.
-
-## Windows voice checkpoint — 2026-11-24
-
-PRs #5–10 shipped the Windows checkpoint. Consolidation trimmed docs and duplicate conversation-exit resets.
-- PR #5: Windows launcher, Whisper/Piper setup and voice smoke checks.
-- PR #6: male Ryan voice, live diagnostics, separate speech-start and endpoint waits, streamed replies and expression states.
-- PR #7: bounded cloud recovery, cooldowns, concurrent network reading/playback, shorter replies.
-- PR #8: Groq routing, multi-turn reminders, empty transcript recovery, custom wake training prototype (not deployed).
-- PR #9: cloud preflight, wake recording/calibration, vocabulary comparison, spoken fact confirmation.
-- PR #10: official Groq SDK, selectable GPT-OSS 120B and redacted error diagnostics; laptop authenticated streaming and user voice test succeeded.
-
-## Earlier foundation
-- Offline memory/reminders, Nepal time, per-profile history, optional inference, audio pipeline and teammate events.
-- Modular package, simulator and browser demo, Ruff/coverage gates, vectorized audio processing and batched SQLite writes.
-
-On Linux x86-64, the earlier optimization (`8863d24` to `7e4714a`) reduced energy VAD from 82.95 to 4.85 µs/frame, median offline replies from 1111.00 to 82.64 µs, and kernel-accounted writes from 3,284,992 to 888,832 bytes with 200 rows retained. These are host measurements.
-
-See [current status](PROJECT_STATUS.md) and the PRs for details.
+Earlier Linux x86-64 optimization (`8863d24` to `7e4714a`) reduced energy VAD
+from 82.95 to 4.85 µs/frame, offline replies from 1111 to 82.64 µs, and
+kernel-accounted writes from 3,284,992 to 888,832 bytes with 200 rows retained.
+See [current status](PROJECT_STATUS.md) for remaining checks.

@@ -10,7 +10,8 @@ From the configured repository in PowerShell:
 powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -GroqModel openai/gpt-oss-120b -TestJarvis -VerboseAudio -WakeBeep -FollowupSeconds 12
 ```
 
-Enter keys privately. Say **Hey Jarvis** until your Hey Rover model is validated. Press `Ctrl+C` to stop. Routine starts need no reinstall. See [setup and troubleshooting](docs/TESTING.md).
+Enter keys privately. Use explicit **Hey Jarvis** testing until Hey Rover
+is validated. Stop with Ctrl+C. See [setup](docs/TESTING.md).
 
 ## Privacy
 
@@ -31,12 +32,8 @@ python sim_demo.py
 python demo.py
 ```
 
-Use Python 3.11. On Windows use `py -3.11 install.py` and run scripts with
-`.venv\Scripts\python.exe`; on Linux use `.venv/bin/python`. The browser demo is at
+Use Python 3.11 and the virtual environment. The browser demo opens at
 `http://127.0.0.1:8765`.
 
-Enter `help` for conversation, facts and reminder commands.
-
-- [Audio installation, tests and benchmarks](docs/TESTING.md)
-- [Configuration, privacy and teammate integration](docs/ARCHITECTURE.md)
+- [Testing](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md)
 - [Pi deployment](deployment/README.md) · [Viva](docs/VIVA.md)

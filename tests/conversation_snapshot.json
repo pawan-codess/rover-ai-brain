@@ -45,7 +45,7 @@
   "When should I remind you?",
   "Okay, I\u2019ll remind you to write at 9:10 am.",
   "Should I add a new reminder for tomorrow or replace the existing one? Give the task and time to add one.",
-  "2026-02-03 09:00:00 +0545 You: Remind me to write.\n2026-02-03 09:00:00 +0545 Rover: When should I remind you?\n2026-02-03 09:00:00 +0545 You: Make it 10 minutes.\n2026-02-03 09:00:00 +0545 Rover: Okay, I\u2019ll remind you to write at 9:10 am.\n2026-02-03 09:00:00 +0545 You: What about tomorrow?\n2026-02-03 09:00:00 +0545 Rover: Should I add a new reminder for tomorrow or replace the existing one? Give the task and time to add one.",
+  "2026-02-03 09:00:00 +0545 You: Remind me to write.\n2026-02-03 09:00:00 +0545 ROVER: When should I remind you?\n2026-02-03 09:00:00 +0545 You: Make it 10 minutes.\n2026-02-03 09:00:00 +0545 ROVER: Okay, I\u2019ll remind you to write at 9:10 am.\n2026-02-03 09:00:00 +0545 You: What about tomorrow?\n2026-02-03 09:00:00 +0545 ROVER: Should I add a new reminder for tomorrow or replace the existing one? Give the task and time to add one.",
   "Conversation history cleared.",
   "No stored conversation.",
   "I have no saved value for that.",
