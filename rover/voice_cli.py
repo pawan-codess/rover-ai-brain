@@ -67,7 +67,7 @@ def _parser(config: Config) -> argparse.ArgumentParser:
     parser.add_argument('--piper-model')
     parser.add_argument('--silero', action='store_true')
     parser.add_argument('--db', default=config.db_path)
-    add_provider_options(parser, config.local_port)
+    add_provider_options(parser)
     return parser
 
 
@@ -177,6 +177,4 @@ def _provider_names(provider) -> str:
         names.append(provider._cloud_name())
         if provider.secondary:
             names.append(provider.secondary._cloud_name())
-    if provider and provider.local:
-        names.append('llama.cpp')
     return ' → '.join([*names, 'offline rules'])

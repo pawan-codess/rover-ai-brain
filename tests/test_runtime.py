@@ -1,23 +1,6 @@
-import io
-import json
-
 import pytest
 
-from rover.providers import LocalLLM
 from rover.runtime import deliver_due, text_loop
-
-
-def test_local_request(monkeypatch):
-    class Opener:
-        def open(self, req, timeout):
-            assert req.full_url == 'http://127.0.0.1:8080/v1/chat/completions'
-            data = json.loads(req.data)
-            assert data['messages'][-2]['role'] == 'assistant'
-            assert data['max_tokens'] == 128
-            return io.BytesIO(b'{"choices":[{"message":{"content":"Hello"}}]}')
-
-    monkeypatch.setattr('urllib.request.build_opener', lambda *args: Opener())
-    assert LocalLLM().reply([('model', 'Hi'), ('user', 'Hello')]) == 'Hello'
 
 
 def test_reminder_delivery():

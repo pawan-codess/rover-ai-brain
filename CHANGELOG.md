@@ -16,7 +16,7 @@ PRs #5–10 are integrated into main. The consolidation also streamlines the tes
 - PR #10: official Groq SDK, selectable GPT-OSS 120B and redacted error diagnostics; laptop authenticated streaming and user voice test succeeded.
 
 ## Earlier foundation
-- Offline memory/reminders, Nepal time, per-profile history, optional cloud/local inference, audio pipeline and teammate events.
+- Offline memory/reminders, Nepal time, per-profile history, optional inference, audio pipeline and teammate events.
 - Modular package, simulator and browser demo, Ruff/coverage gates, vectorized audio processing and batched SQLite writes.
 
 On Linux x86-64, the earlier optimization (`8863d24` to `7e4714a`) reduced energy VAD from 82.95 to 4.85 µs/frame, median offline replies from 1111.00 to 82.64 µs, and kernel-accounted writes from 3,284,992 to 888,832 bytes with 200 rows retained. These are host measurements.

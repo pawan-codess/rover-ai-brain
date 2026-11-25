@@ -1,6 +1,6 @@
 # Architecture and integration
 
-Deterministic intents run before inference. Opt-in Groq and Gemini can be configured in either order and each has independent cooldowns. The first speakable cloud phrase has a 4.8-second default budget. Optional loopback llama.cpp precedes offline rules. Stream reading runs alongside phrase playback and interrupted replies retain their spoken prefix. Cloud services receive recent messages and relevant facts and may consume quota. Bind local model and demo servers to loopback. The demo checks Host and a request token and uses browser speech.
+Deterministic intents run before inference. Opt-in Groq and Gemini can be configured in either order and each has independent cooldowns. The first speakable cloud phrase has a 4.8-second default budget. Groq and Gemini precede offline rules. Stream reading runs alongside phrase playback and interrupted replies retain their spoken prefix. Cloud services receive recent messages and relevant facts and may consume quota. Bind the demo server to loopback. The demo checks Host and a request token and uses browser speech.
 
 Whisper defaults to tiny.en CPU INT8 in the launchers, with Ryan medium Piper and adaptive VAD. The endpoint is 800 ms after speech and initial speech wait is 3 s. Empty transcripts get one bounded retry. The microphone pauses during playback and follow-up begins after playback. Changing the conversational name leaves the wake model in place.
 

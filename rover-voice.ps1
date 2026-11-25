@@ -2,7 +2,6 @@ param(
     [switch]$Inspect,
     [switch]$Setup,
     [switch]$Online,
-    [switch]$Local,
     [switch]$BenchmarkCloud,
     [switch]$CheckCloud,
     [switch]$Preflight,
@@ -143,7 +142,6 @@ try {
     if ($OutputDevice) { $voiceArgs += @('--output-device', $OutputDevice) }
     if ($TestJarvis) { $voiceArgs += @('--wake-model', 'hey_jarvis') }
     if ($VocabularyFile) { $voiceArgs += @('--vocabulary-file', $VocabularyFile) }
-    if ($Local) { $voiceArgs += '--local' }
 
     $savedKey = $env:GEMINI_API_KEY
     $savedGroq = $env:GROQ_API_KEY
@@ -173,7 +171,6 @@ try {
         }
         if ($BenchmarkCloud) {
             $choices = @($providers | Where-Object { $_ })
-            if ($Local) { $choices += 'local' }
             Invoke-RoverPython -m tools.compare_providers @choices --allow-cloud --rounds 2 --show-replies
         } else {
             Invoke-RoverPython @voiceArgs

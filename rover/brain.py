@@ -6,9 +6,9 @@ from rover.interfaces import Event, UserRecognized
 from rover.memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
 from rover.providers import (
     PROVIDER_ERRORS,
+    ChatCloud,
     FallbackProvider,
     Gemini,
-    LocalLLM,
     system_prompt,
     timed_stream,
 )
@@ -430,7 +430,7 @@ class Brain:
                 self.last_response_backend = getattr(
                     self.provider,
                     'last_backend',
-                    {LocalLLM: 'llama.cpp', Gemini: 'gemini'}.get(
+                    {ChatCloud: 'groq', Gemini: 'gemini'}.get(
                         type(self.provider), 'custom provider'
                     ),
                 )
@@ -442,31 +442,18 @@ class Brain:
         return self._offline(text, facts)
 
     def _stream_reply(self, history, speak):
-        local = self.provider
         if isinstance(self.provider, FallbackProvider):
-            cloud_answer = self.provider.cloud_reply(history, speak)
-            if cloud_answer:
-                self.last_response_backend = self.provider.last_backend
-                return cloud_answer
-            local = self.provider.local
-            if local is None:
+            answer = self.provider.cloud_reply(history, speak)
+            if answer is None:
                 raise ValueError('No model response available.')
-            local.prompt = self.provider.prompt
-        elif isinstance(self.provider, Gemini):
-            answer = timed_stream(
-                self.provider.reply_stream(history), speak, 'Gemini', diagnostics=self.diagnostics
-            )
-        if isinstance(local, LocalLLM):
-            if self.diagnostics:
-                self.diagnostics('thinking', 'llama.cpp is preparing a reply.')
-            answer = timed_stream(
-                local.reply_stream(history), speak, 'llama.cpp', diagnostics=self.diagnostics
-            )
-            self.last_response_backend = 'llama.cpp'
+            self.last_response_backend = self.provider.last_backend
             return answer
-        if isinstance(self.provider, FallbackProvider):
-            answer = validate_reply(local.reply(history))
-            self.last_response_backend = 'llama.cpp'
+        if isinstance(self.provider, (ChatCloud, Gemini)):
+            name = 'Groq' if isinstance(self.provider, ChatCloud) else 'Gemini'
+            answer = timed_stream(
+                self.provider.reply_stream(history), speak, name, diagnostics=self.diagnostics
+            )
+            self.last_response_backend = name.lower()
             return answer
         return None
 
@@ -476,7 +463,7 @@ class Brain:
         return [(role, value[:600]) for role, value in recent] + [('user', text)]
 
     def _prepare_provider(self, facts):
-        if isinstance(self.provider, (Gemini, LocalLLM, FallbackProvider)):
+        if isinstance(self.provider, (Gemini, ChatCloud, FallbackProvider)):
             self.provider.prompt = system_prompt(
                 self.name,
                 self.personality,

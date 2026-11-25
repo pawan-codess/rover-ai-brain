@@ -105,9 +105,8 @@ def read_json(response):
 
 
 class FallbackProvider:
-    def __init__(self, cloud=None, local=None, clock=time.monotonic, *, secondary=None):
+    def __init__(self, cloud=None, clock=time.monotonic, *, secondary=None):
         self.cloud = cloud
-        self.local = local
         self.secondary = FallbackProvider(secondary, clock=clock) if secondary else None
         self.clock = clock
         self.failures = 0
@@ -201,11 +200,6 @@ class FallbackProvider:
     def reply(self, history):
         answer = self.cloud_reply(history)
         if answer:
-            return answer
-        if self.local is not None:
-            self.local.prompt = self.prompt
-            answer = validate_reply(self.local.reply(history))
-            self.last_backend = 'llama.cpp'
             return answer
         raise ValueError('No model response available.')
 
@@ -320,82 +314,12 @@ class Gemini:
             raise ValueError('Too many Gemini stream events.')
 
 
-class LocalLLM:
-    def __init__(self, port=8080, timeout=8, *, config: Config | None = None):
-        if not 1 <= port <= 65535:
-            raise ValueError('Invalid port')
-        self.url = f'http://127.0.0.1:{port}/v1/chat/completions'
-        self.prompt = None
-        self.timeout = timeout
-        self.config = config if config is not None else Config()
-
-    def _request(self, history, stream):
-        prompt = self.prompt or system_prompt(
-            'Rover', 'friendly', self.config.format_time(time.time()), []
-        )
-        messages = [{'role': 'system', 'content': prompt}]
-        messages.extend(
-            {'role': 'assistant' if role == 'model' else 'user', 'content': text}
-            for role, text in history
-        )
-        return {'messages': messages, 'max_tokens': 128, 'temperature': 0.5, 'stream': stream}
-
-    def _open(self, history, stream=False, *, deadline=None):
-        body = self._request(history, stream)
-        req = urllib.request.Request(
-            self.url, json.dumps(body).encode(), {'Content-Type': 'application/json'}
-        )
-        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
-        return opener.open(req, timeout=self.timeout)
-
-    def reply(self, history, *, deadline=None):
-        with self._open(history, deadline=deadline) as response:
-            data = read_json(response)
-        answer = data['choices'][0]['message']['content']
-        if not isinstance(answer, str) or not answer.strip():
-            raise ValueError('Empty local model response')
-        return answer.strip()
-
-    def reply_stream(self, history, *, deadline=None):
-        """Yield bounded text deltas from chat-completion SSE events."""
-        with self._open(history, stream=True, deadline=deadline) as response:
-            received = 0
-            for _ in range(4096):
-                line = response.readline(65537)
-                if not line:
-                    raise ValueError('Model stream ended before its completion marker.')
-                if len(line) > 65536:
-                    raise ValueError('Oversized model stream event.')
-                if not line.startswith(b'data:'):
-                    continue
-                data = line[5:].strip()
-                if data == b'[DONE]':
-                    if not received:
-                        raise ValueError('Empty model stream.')
-                    return
-                event = json.loads(data)
-                choices = event['choices']
-                if not choices:
-                    continue
-                delta = choices[0]['delta'].get('content')
-                if delta is None:
-                    continue
-                if not isinstance(delta, str):
-                    raise ValueError('Invalid model stream delta.')
-                remaining = 2000 - received
-                if delta:
-                    yield delta[:remaining]
-                    received += len(delta)
-                if received >= 2000:
-                    return
-            raise ValueError('Too many model stream events.')
-
-
-class ChatCloud(LocalLLM):
+class ChatCloud:
     """Groq model listing and completions over the official SDK."""
 
     def __init__(self, key, model, config):
-        super().__init__(timeout=config.cloud_timeout, config=config)
+        self.timeout, self.config = config.cloud_timeout, config
+        self.prompt = None
         if not re.fullmatch(r'[A-Za-z0-9._/-]+', model):
             raise ValueError('Invalid Groq model name.')
         try:
@@ -443,10 +367,23 @@ class ChatCloud(LocalLLM):
         except Exception as exc:
             raise self._translate_error(exc) from None
 
+    def _messages(self, history):
+        prompt = self.prompt or system_prompt(
+            'Rover', 'friendly', self.config.format_time(time.time()), []
+        )
+        return [{'role': 'system', 'content': prompt}] + [
+            {'role': 'assistant' if role == 'model' else 'user', 'content': text}
+            for role, text in history
+        ]
+
     def _complete(self, history, *, stream, deadline):
-        body = self._request(history, stream)
-        body.update(model=self.model, max_completion_tokens=256)
-        del body['max_tokens']
+        body = dict(
+            messages=self._messages(history),
+            model=self.model,
+            stream=stream,
+            max_completion_tokens=256,
+            temperature=0.5,
+        )
         if self.model.startswith('openai/gpt-oss-'):
             body.update(reasoning_effort='low', include_reasoning=False)
         elif self.model == 'qwen/qwen3.8-27b':
@@ -508,7 +445,7 @@ def _configured_cloud(service, config, *, alternate=None):
 
 def configured_provider(parser, args, config=None):
     config = config or Config.from_env()
-    cloud = local = secondary = None
+    cloud = secondary = None
     if args.online:
         primary, backup = cloud_services()
         alternate = os.getenv('ROVER_GEMINI_SECONDARY_MODEL')
@@ -524,15 +461,8 @@ def configured_provider(parser, args, config=None):
                 )
         except ValueError as exc:
             parser.error(str(exc))
-    if args.local:
-        try:
-            local = LocalLLM(args.local_port, config.local_timeout, config=config)
-        except ValueError as exc:
-            parser.error(str(exc))
-    return FallbackProvider(cloud, local, secondary=secondary) if cloud or local else None
+    return FallbackProvider(cloud, secondary=secondary) if cloud else None
 
 
-def add_provider_options(parser, local_port: int | None) -> None:
+def add_provider_options(parser) -> None:
     parser.add_argument('--online', action='store_true')
-    parser.add_argument('--local', action='store_true')
-    parser.add_argument('--local-port', type=int, default=local_port)

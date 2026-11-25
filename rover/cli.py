@@ -13,7 +13,7 @@ def main():
     except ValueError as exc:
         parser.error(str(exc))
     parser.add_argument('--db', default=config.db_path)
-    add_provider_options(parser, config.local_port)
+    add_provider_options(parser)
     args = parser.parse_args()
     provider = configured_provider(parser, args, config)
     memory = Memory(args.db)

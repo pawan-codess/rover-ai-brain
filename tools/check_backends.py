@@ -27,10 +27,8 @@ def _parse(parser: argparse.ArgumentParser, argv=None) -> argparse.Namespace:
         parser.add_argument(f'--{option}')
     parser.add_argument('--espeak', default='espeak')
     parser.add_argument('--silero', action='store_true')
-    parser.add_argument('--local-port', type=int)
     parser.add_argument('--cloud', action='store_true', dest='online')
     args = parser.parse_args(argv)
-    args.local = bool(args.local_port)
     if (args.vosk_model or args.whisper_model) and not args.speech_wav:
         parser.error('STT verification requires --speech-wav.')
     if args.wake_model and not args.wake_wav:
@@ -88,8 +86,6 @@ def _checks(args, provider):
         yield 'vosk', lambda: VoskSTT(args.vosk_model).transcribe(read_pcm(args.speech_wav))
     if args.wake_model:
         yield 'wake_word', lambda: _wake(args)
-    if provider and provider.local:
-        yield 'local_llm', lambda: provider.local.reply(prompt)
     if provider and provider.cloud:
         yield 'cloud_llm', lambda: provider.cloud.reply(prompt)
 

@@ -1,6 +1,6 @@
 # ROVER project context
 
-Member 3 owns the AI brain for a shared Raspberry Pi 4 (4 GB). Windows is the current voice test host. Keep the core standard-library-only, audio and cloud dependencies optional, and local LLM inference disabled by default.
+Member 3 owns the AI brain for a shared Raspberry Pi 4 (4 GB). Windows is the current voice test host. Keep the core standard-library-only, audio and cloud dependencies optional, with Groq and Gemini followed by offline replies.
 
 The recoverable Windows Groq SDK baseline is tagged `rover-windows-groq-checkpoint-20261124` at `5bd6a5e`. Use the [Windows command](README.md#start-rover-on-windows) or [Linux deployment guide](deployment/README.md). Preserve ordinary conversation, reminder/fact confirmation, provider deadlines and the independent physical safety boundary.
 
