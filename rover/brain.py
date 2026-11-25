@@ -2,6 +2,7 @@ import re
 import time
 from collections.abc import Callable
 
+from rover.identity import DEFAULT_NAME, identity_reply
 from rover.interfaces import Event, UserRecognized
 from rover.memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
 from rover.privacy import delete_profile, export_profile
@@ -234,8 +235,14 @@ class Brain:
             return 'Enjoy your meal!'
         if lower in ('thank you', 'thanks', 'good morning'):
             return self._offline(text, [])
-        if lower in ('what is your name', "what's your name", 'what’s your name'):
-            return f'I’m {self.name}.'
+        if lower in (
+            'are you a robot',
+            'who made you',
+            'what is your name',
+            "what's your name",
+            'what’s your name',
+        ):
+            return identity_reply(lower, self.name)
         followup = self.reminder_dialogue.followup(normalized)
         if followup is not None:
             return followup
@@ -285,7 +292,7 @@ class Brain:
                 self.reminder_dialogue.remember_saved(normalized)
             return command
         if lower in ('who are you', 'what are you'):
-            return f'I’m {self.name}, your desk companion.'
+            return identity_reply(lower, self.name)
         if lower in ('time', 'what time is it', 'what time is it?'):
             when = self.config.local_time(self.clock()).replace(second=0)
             return f'It is {spoken_time(when)}.'
@@ -351,7 +358,7 @@ class Brain:
 
     @property
     def name(self) -> str:
-        return self.memory.recall('_name') or 'Rover'
+        return self.memory.recall('_name') or DEFAULT_NAME
 
     @property
     def personality(self) -> str:

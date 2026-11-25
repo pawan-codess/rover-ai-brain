@@ -4,8 +4,21 @@ Run deterministic intents first, then opt-in Groq and Gemini in either order, th
 
 Voice defaults are Whisper tiny.en CPU INT8, Piper Ryan medium and adaptive VAD. Initial speech wait is 3 s and endpoint wait 800 ms. Empty transcripts get one retry. The mic pauses during playback, then follow-up begins. Renaming Rover leaves the wake model in place.
 
-`rover/config.py` defines timezone, history, database and timeout environment settings. SQLite stores UTC epochs and displays Nepal UTC+05:45 by default. Both turn rows commit together. WAL with synchronous NORMAL can lose recent commits on power failure. Zero retention disables future history writes. Protect the unencrypted database and its backups. Forgetting a fact leaves historical turns in place. Credential filtering is heuristic.
+`rover/config.py` defines timezone, history, database and timeouts. SQLite stores
+UTC timestamps and defaults to Nepal UTC+05:45. Turn rows commit together.
+WAL NORMAL can lose recent commits on power loss. Zero retention disables future
+history writes. Protect the unencrypted database and backups. Forgetting a fact
+keeps prior turns. Credential filtering is heuristic.
 
-Keep Brain, SQLite and audio on one worker. Send stable consented IDs and sensor events as `UserRecognized(id_or_none)`, `GestureDetected("wave")` or `TouchDetected()` via `pipeline.post_event`. Coalesce recognition frames and retry the latest stable event if the queue is full. Face matching selects profiles without authenticating users. Guests lack stored facts, history and reminders. Profile changes discard partial capture. Voice fact drafts stay private until confirmed. Missed daily reminders deliver once for the active profile before resuming. Use a medically reliable alarm for critical schedules.
+Keep Brain, SQLite and audio on one worker. Send consented IDs and events
+`UserRecognized(id_or_none)`, `GestureDetected("wave")` or `TouchDetected()`
+through `pipeline.post_event`. Coalesce recognition and retry the latest event
+if full. Face matching selects profiles. Guests have no stored facts, history
+or reminders. Profile changes discard capture. Confirm spoken facts. Missed
+daily reminders deliver once. Use a reliable alarm for critical schedules.
 
-Queue slow OLED work from `on_state`. Expressions and errors are display-only. Only exact normalized user phrases request allowlisted movement. Never execute LLM output. The independent controller enforces obstacle, edge, fall, motor and emergency-stop limits. Keep a physical emergency stop. Controller acceptance confirms receipt. Stop event producers and the controller, release audio and close SQLite on its owner thread.
+Queue slow OLED work from `on_state`. Expressions and errors are display-only.
+Only exact normalized commands request allowlisted movement. Never execute
+LLM output. The independent controller enforces obstacle, edge, fall and motor
+limits. Keep a physical emergency stop. Controller acceptance confirms receipt.
+Stop event producers and controller, then release audio and close SQLite on its owner thread.

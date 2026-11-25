@@ -11,18 +11,11 @@ python3.11 install.py
 ./rover-voice.sh --online --cloud groq --backup-cloud gemini --groq-model openai/gpt-oss-120b --test-jarvis --verbose --wake-beep --followup-seconds 12
 ```
 
-The last command prompts for cloud keys privately. For offline use run
-`./rover-voice.sh --test-jarvis`.
-Use `--help` for setup/provider options and `--voice-help` for devices,
-wake threshold, endpoint, and vocabulary. For a validated custom model,
-drop `--test-jarvis` and use `--wake-model PATH` or the default ONNX path.
-
-Assets live under `~/.local/share/ROVER/models`; wake feature assets are in the
-virtual environment. Keep models, credentials, recordings and databases private.
-Leave desktop Silero off the shared Pi. Install `requirements-vosk.txt` separately to try Vosk via
-`.venv/bin/python voice_cli.py --vosk-model DIR --wake-model hey_jarvis`.
-Check [status](../PROJECT_STATUS.md) and [controller safety](../docs/ARCHITECTURE.md)
-before connecting motors.
+Enter cloud keys privately. Omit `--online` for offline use. Use `--voice-help`
+for device/model options. Assets live in `~/.local/share/ROVER/models`. Keep
+models, keys, WAVs and databases private. Leave desktop Silero off the Pi.
+Install `requirements-vosk.txt` separately for `voice_cli.py --vosk-model DIR`.
+See [safety](../docs/ARCHITECTURE.md) before connecting motors.
 
 ## Run as a service
 

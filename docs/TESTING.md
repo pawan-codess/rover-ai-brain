@@ -41,26 +41,20 @@ and [Linux setup](../deployment/README.md).
 
 ## Voice and provider comparisons
 
-Check wake, natural pauses, silence, follow-up expiry, goodbye, reconnection and echo.
-Ask a question with two follow-ups. Save, correct and cancel spoken facts, then
-restart to check persistence. Try a daily reminder and clarify “Remind me at 5 to
-eat” with “pm”. Repeat offline.
+Test wake, pauses, echo, follow-ups, reconnect, fact corrections and reminders.
+Repeat offline. Use `python -m tools check-cloud groq gemini` with authorized keys
+and approve the generation probe. For 403s check [model permissions](https://console.groq.com/docs/model-permissions).
+Use `python -m tools compare-providers --help` for first text, first phrase and total.
 
-With authorized credentials run `python -m tools check-cloud groq gemini` and
-approve the generation probe. For persistent 403s check [model access](https://console.groq.com/docs/model-permissions)
-or share sanitized diagnostics. Use `python -m tools compare-providers --help`
-to compare first text, first phrase, total time, failures and relevance.
+Use consented private 16 kHz mono PCM16 WAVs with
+`python -m tools compare-whisper --help` for word errors and latency.
+Its JSON manifest accepts `[{"wav":"gym.wav","text":"At four o'clock"}]`.
+Test vocabulary with a UTF-8 file, one phrase per line. Install optional Vosk
+with `python -m pip install -r requirements-vosk.txt`.
 
-For `python -m tools compare-whisper --help`, use private consented 16 kHz mono
-PCM16 files and a manifest such as `[{"wav":"gym.wav","text":"At four o'clock"}]`.
-Compare tiny.en/base.en speed, empty transcripts and word errors. Compare hotwords
-and initial prompts with a private UTF-8 vocabulary file, one phrase per line.
-
-Use `TMPDIR="$PWD" python -m tools profile core` (or `vad` or desktop `silero`).
-For optional Vosk, run `python -m pip install -r requirements-vosk.txt` in the voice environment.
-For WAV input use `python -m tools benchmark INPUT.wav --vosk-model DIR --runs 3`
-with up to 30 seconds and 0.5 seconds of ambient audio. It reports reply readiness
-and synthesis. Measure playback separately. `--fixture-transcript` mocks STT.
+Use `python -m tools profile core` (or `vad` or desktop `silero`).
+Use `python -m tools benchmark INPUT.wav --help` for WAV reply readiness and
+synthesis. Include 0.5 s of ambient audio. `--fixture-transcript` mocks STT.
 
 For a real wake model, follow the [Hey Rover checklist](HEY_ROVER.md).
 
@@ -75,17 +69,10 @@ systemd-run --user --scope -p MemoryMax=1536M -p MemorySwapMax=0 \
   --wake-model "$WAKE_MODEL" --whisper-model "$WHISPER_MODEL" --piper-model "$PIPER_MODEL"
 ```
 
-The process and dummy vision worker share two logical CPUs. Say the same wake
-phrase and question each turn. Idle afterwards to sample RSS after model release.
-JSON includes stage timings, bottleneck, peak RSS and cgroup memory when available.
-Native libraries may retain memory after release. For replay use `--wake-wav` and
-`--speech-wav` (separate 16 kHz mono PCM16 clips), plus `--no-speaker` if headless.
-Offline replies have no cloud timing.
-
-Repeat with identical assets and flags on the target, including teammate workloads.
-Use `--host-mode native` without the wrapper for existing host limits. The profiler
-reports the board when available. Timing uses the last frame classified as speech
-and the first device write or WAV handoff. Measure audible onset with loopback.
-The suggested 3,000 ms total is adjustable with
-`--target-ms 'Last voiced frame to first device write=2500'`. Test shorter waits
-with identical speech and check for cutoffs. The default remains 800 ms.
+Rover and the dummy worker share two logical CPUs. Repeat the same wake and
+question, then idle. JSON reports timings, peak and post-release memory.
+For headless WAV replay use `--wake-wav`, `--speech-wav`, and `--no-speaker`.
+Use `--host-mode native` without systemd for existing host limits. Repeat on the
+target with teammate workloads. First device write is a software proxy.
+Measure audible onset with loopback and check for speech cutoffs. The default
+endpoint is 800 ms. Set a suggested budget with `--target-ms`.

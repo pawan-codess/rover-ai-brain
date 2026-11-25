@@ -12,6 +12,7 @@ from email.utils import parsedate_to_datetime
 from html import unescape
 
 from rover.config import Config, cloud_services
+from rover.identity import DEFAULT_NAME, IDENTITY
 from rover.streaming import (
     PROVIDER_ERRORS as PROVIDER_ERRORS,
 )
@@ -29,6 +30,7 @@ from rover.text_normalize import validate_reply
 
 def system_prompt(name, personality, when, facts, style=''):
     return (
+        f'{IDENTITY}\n\n'
         f'Your name is {name}. Be a {personality} companion. Local date and time: {when}. '
         'Talk like a relaxed, considerate friend. For ordinary conversation, use everyday words '
         'and one or two short sentences. Answer directly. A little dry wit is fine when it fits. '
@@ -270,7 +272,7 @@ class Gemini:
         method = 'streamGenerateContent?alt=sse' if stream else 'generateContent'
         url = f'{origin}{self.model}:{method}'
         prompt = self.prompt or system_prompt(
-            'Rover', 'friendly', self.config.format_time(time.time()), []
+            DEFAULT_NAME, 'friendly', self.config.format_time(time.time()), []
         )
         body = {
             'systemInstruction': {'parts': [{'text': prompt}]},
@@ -395,7 +397,7 @@ class ChatCloud:
 
     def _messages(self, history):
         prompt = self.prompt or system_prompt(
-            'Rover', 'friendly', self.config.format_time(time.time()), []
+            DEFAULT_NAME, 'friendly', self.config.format_time(time.time()), []
         )
         return [{'role': 'system', 'content': prompt}] + [
             {'role': 'assistant' if role == 'model' else 'user', 'content': text}
