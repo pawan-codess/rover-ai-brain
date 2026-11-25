@@ -4,7 +4,9 @@ Member 3 owns the AI brain for a shared Raspberry Pi 4 (4 GB). Windows is the cu
 
 The recoverable Windows Groq SDK baseline is tagged `rover-windows-groq-checkpoint-20261124` at `5bd6a5e`. Use the [Windows command](README.md#start-rover-on-windows) or [Linux deployment guide](deployment/README.md). Preserve ordinary conversation, reminder/fact confirmation, provider deadlines and the independent physical safety boundary.
 
-The voice budget branch adds lazy speech models and WAV profiling. The original GitHub run stopped on Ruff formatting in the voice launcher. The branch now formats that code and lets Ubuntu and Windows CI finish independently.
+## Latest change
+
+PR #13 merged lazy speech models and WAV profiling with both CI jobs green. The rollback tag is `pre-pr13`. The repository now documents when an assistant may merge and how the owner reviews and rolls back.
 
 ## Verification status
 
