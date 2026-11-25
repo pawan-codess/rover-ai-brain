@@ -1,4 +1,4 @@
-"""Linux launcher for the standard Whisper, Piper and openWakeWord profile."""
+"""Shared launcher for the standard Whisper, Piper and openWakeWord profile."""
 
 import argparse
 import getpass
