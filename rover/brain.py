@@ -4,6 +4,7 @@ from collections.abc import Callable
 
 from rover.interfaces import Event, UserRecognized
 from rover.memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
+from rover.privacy import delete_profile, export_profile
 from rover.providers import (
     PROVIDER_ERRORS,
     ChatCloud,
@@ -53,6 +54,7 @@ class Brain:
             self.companion.user_id = user_id
             self.reminder_dialogue.reset()
             self.pending_fact = None
+            self.pending_delete = None
             self.history = (
                 self.memory.conversation(
                     user_id, min(self.config.history_turns, self.config.history_retention)
@@ -87,6 +89,7 @@ class Brain:
         self.last_response_backend = 'offline rules'
         self.private_fact_turn = False
         self.diagnostics = getattr(self, 'diagnostics', None)
+        deletion, self.pending_delete = self.pending_delete, None
         text = text.strip()
         if len(text) > 2000 or not text:
             return self._answer(text)
@@ -96,6 +99,11 @@ class Brain:
             self.reminder_dialogue.reset()
             return safety
         command = normalize_command(text).lower()
+        privacy = self._privacy_answer(command, deletion)
+        if privacy is not None:
+            self.pending_fact = None
+            self.reminder_dialogue.reset()
+            return privacy
         if command == 'show history':
             if not self.config.history_retention or self.user_id is None:
                 return 'No stored conversation is available for this session.'
@@ -125,6 +133,31 @@ class Brain:
         ):
             self._record_turn(text, answer)
         return answer
+
+    def _privacy_answer(self, command, deletion):
+        if command == 'what do you store about me':
+            if self.user_id is None:
+                return 'I don’t save facts, conversation history, or reminders for guests.'
+            return 'I store your saved facts, conversation history, and reminders on this device.'
+        if command not in ('delete everything', 'confirm delete everything', 'export my data'):
+            return None
+        if self.user_id is None:
+            return 'I need a recognized profile to access saved data.'
+        if command == 'delete everything':
+            self.pending_delete = (self.user_id, self.clock())
+            return 'To delete this profile’s saved data, say confirm delete everything.'
+        if command == 'confirm delete everything':
+            if not deletion or deletion[0] != self.user_id or self.clock() - deletion[1] > 90:
+                return 'Please ask to delete everything before confirming.'
+            delete_profile(self.memory.db, self.user_id)
+            self.history.clear()
+            self.companion.last_reminder_id = None
+            return 'I deleted this profile’s saved facts, history, and reminders.'
+        try:
+            path = export_profile(self.memory.db, self.user_id)
+        except OSError:
+            return 'I couldn’t write your data export, so please try again.'
+        return f'I exported this profile’s data locally to {path}.'
 
     def _confirm_fact(self, text: str, command: str) -> str | None:
         pending, self.pending_fact = self.pending_fact, None
