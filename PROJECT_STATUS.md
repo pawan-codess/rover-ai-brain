@@ -1,8 +1,8 @@
 # ROVER project context
 
-Member 3 owns the AI brain for a shared Raspberry Pi 4 (4 GB). Windows is the current voice test host. Keep the core standard-library-only, audio and cloud dependencies optional, with Groq and Gemini followed by offline replies.
-
-The recoverable Windows Groq SDK baseline is tagged `rover-windows-groq-checkpoint-20261124` at `5bd6a5e`. Use the [Windows command](README.md#start-rover-on-windows) or [Linux deployment guide](deployment/README.md). Preserve ordinary conversation, reminder/fact confirmation, provider deadlines and the independent physical safety boundary.
+Windows is the current voice test host. The recoverable Groq SDK checkpoint is
+`rover-windows-groq-checkpoint-20261124` at `5bd6a5e`. See [Windows launch](README.md#start-rover-on-windows)
+and [Linux setup](deployment/README.md).
 
 ## Latest change
 
@@ -28,4 +28,6 @@ measurements on an 8 GiB cgroup. No speaker was used.
 | Voice resource budget | Linux x86-64 WAV replay, two logical CPUs, one CPU load worker, Alexa test wake, Whisper tiny.en, Piper and offline rules. Three turns. Median last voiced frame to WAV handoff 2.84 s, cold turn 6.68 s, peak process RSS 570 MiB, RSS fell 103 MiB after release. Piper synthesis was the largest median stage at 1.06 s. | The host cgroup was 8 GiB. The 1,536 MiB run, live cloud, physical audio and Pi measurements remain pending. |
 | Linux and Pi | Ubuntu launcher and regression tests use desktop CI. Groq SDK dependencies resolved for Linux ARM64. | All native Pi execution, audio devices, shared workload, OLED/vision/sensors and real controller safety. |
 
-Next, measure real voice turns and wake accuracy, then profile RAM, CPU and temperature on the Pi with teammate workloads. Test with motors disconnected before physical integration. Record new evidence here. See [testing procedures](docs/TESTING.md), [safety contracts](docs/ARCHITECTURE.md) and [milestones](CHANGELOG.md).
+Next, measure live turns and wake accuracy, then profile RAM, CPU and temperature
+with teammate workloads. Disconnect motors before physical integration. See
+[tests](docs/TESTING.md), [safety](docs/ARCHITECTURE.md) and [history](CHANGELOG.md).

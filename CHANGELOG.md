@@ -7,7 +7,7 @@
 
 ## Windows voice checkpoint — 2026-11-24
 
-PRs #5–10 are integrated into main. The consolidation also streamlines the testing guide and removes duplicate conversation-exit state resets.
+PRs #5–10 shipped the Windows checkpoint. Consolidation trimmed docs and duplicate conversation-exit resets.
 - PR #5: Windows launcher, Whisper/Piper setup and voice smoke checks.
 - PR #6: male Ryan voice, live diagnostics, separate speech-start and endpoint waits, streamed replies and expression states.
 - PR #7: bounded cloud recovery, cooldowns, concurrent network reading/playback, shorter replies.
@@ -21,4 +21,4 @@ PRs #5–10 are integrated into main. The consolidation also streamlines the tes
 
 On Linux x86-64, the earlier optimization (`8863d24` to `7e4714a`) reduced energy VAD from 82.95 to 4.85 µs/frame, median offline replies from 1111.00 to 82.64 µs, and kernel-accounted writes from 3,284,992 to 888,832 bytes with 200 rows retained. These are host measurements.
 
-See [current context](PROJECT_STATUS.md) for active decisions and remaining work; PRs preserve detailed implementation history.
+See [current status](PROJECT_STATUS.md) and the PRs for details.

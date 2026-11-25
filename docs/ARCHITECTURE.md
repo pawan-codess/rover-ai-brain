@@ -1,8 +1,8 @@
 # Architecture and integration
 
-Deterministic intents run before inference. Opt-in Groq and Gemini can be configured in either order and each has independent cooldowns. The first speakable cloud phrase has a 4.8-second default budget. Groq and Gemini precede offline rules. Stream reading runs alongside phrase playback and interrupted replies retain their spoken prefix. Cloud services receive recent messages and relevant facts and may consume quota. Bind the demo server to loopback. The demo checks Host and a request token and uses browser speech.
+Run deterministic intents first, then opt-in Groq and Gemini in either order, then offline rules. Providers cool down independently. The first cloud phrase has a 4.8-second default budget. Stream reading overlaps playback and preserves spoken text on interruption. Cloud providers receive recent messages and relevant facts and may consume quota. Keep the browser-speech demo on loopback. It checks Host and a request token.
 
-Whisper defaults to tiny.en CPU INT8 in the launchers, with Ryan medium Piper and adaptive VAD. The endpoint is 800 ms after speech and initial speech wait is 3 s. Empty transcripts get one bounded retry. The microphone pauses during playback and follow-up begins after playback. Changing the conversational name leaves the wake model in place.
+Voice defaults are Whisper tiny.en CPU INT8, Piper Ryan medium and adaptive VAD. Initial speech wait is 3 s and endpoint wait 800 ms. Empty transcripts get one retry. The mic pauses during playback, then follow-up begins. Renaming Rover leaves the wake model in place.
 
 `rover/config.py` defines timezone, history, database and timeout environment settings. SQLite stores UTC epochs and displays Nepal UTC+05:45 by default. Both turn rows commit together. WAL with synchronous NORMAL can lose recent commits on power failure. Zero retention disables future history writes. Protect the unencrypted database and its backups. Forgetting a fact leaves historical turns in place. Credential filtering is heuristic.
 
