@@ -13,6 +13,7 @@ class Config:
     history_retention: int = 100
     followup_seconds: float = 8
     cloud_timeout: float = 4.8
+    emergency_text: str = ''
 
     def __post_init__(self):
         if not -720 <= self.utc_offset_minutes <= 840:
@@ -45,6 +46,7 @@ class Config:
             retention,
             followup,
             cloud_timeout,
+            os.getenv('ROVER_EMERGENCY_TEXT', '').strip(),
         )
 
     @property

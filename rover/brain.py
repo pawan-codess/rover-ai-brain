@@ -15,6 +15,7 @@ from rover.providers import (
 from rover.reminder_dialogue import ReminderDialogue
 from rover.reminders import MOTION_COMMANDS, Companion
 from rover.runtime import TEXT_HELP
+from rover.sensitive import sensitive_reply
 from rover.smalltalk import SmallTalk
 from rover.text_normalize import normalize_command, validate_reply
 from rover.timeparse import spoken_time
@@ -89,6 +90,11 @@ class Brain:
         text = text.strip()
         if len(text) > 2000 or not text:
             return self._answer(text)
+        safety = sensitive_reply(text, self.config.emergency_text)
+        if safety is not None:
+            self.pending_fact = None
+            self.reminder_dialogue.reset()
+            return safety
         command = normalize_command(text).lower()
         if command == 'show history':
             if not self.config.history_retention or self.user_id is None:
