@@ -136,16 +136,16 @@ def _pipeline(args, memory, provider, config, *, diagnostics=None, playback=None
         else EspeakTTS(args.espeak, args.espeak_voice, args.espeak_rate)
     )
 
+    models = (stt, tts) if isinstance(tts, CachedTTS) else (stt,)
+
+    def prepare_models():
+        for model in models:
+            model.prepare()
+
     def expire_models():
         now = time.monotonic()
-        expired = stt.expire(now)
-        if isinstance(tts, CachedTTS):
-            expired = tts.expire(now) or expired
-        if (
-            expired
-            and stt.engine is None
-            and (not isinstance(tts, CachedTTS) or tts.engine is None)
-        ):
+        expired = [model.expire(now) for model in models]
+        if any(expired) and not any(model.retained for model in models):
             diagnostics('models idle', 'Released inactive voice models.')
 
     vad = SileroVAD() if args.silero else AdaptiveEnergyVAD(args.vad_threshold)
@@ -166,6 +166,7 @@ def _pipeline(args, memory, provider, config, *, diagnostics=None, playback=None
         diagnostics=diagnostics,
         recover=True,
         expire_models=expire_models,
+        prepare_models=prepare_models,
         playback=playback,
         min_voiced_frames=args.min_speech_ms // 80,
     )
