@@ -5,13 +5,13 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
-2026-11-25. Safety follow-up and items 8–11 complete. Added doctor, a Pi service,
-held-out wake evaluation with a recording checklist, and factual robot identity.
-Local pytest: 183 passed, 10 skipped, 69% coverage. 5,555 non-test code lines,
-2,779 test lines and 2,083 Markdown words excluding AGENTS.md.
-Last verified main merge when written: `ca0cd110f9b1b6937dfdc2b67cbf7f6d4a749171`.
+2026-11-25. Added optional per-clip calibration diagnostics for missed positives
+and false-triggering negatives. Generated calibration fixtures matched default totals.
+Local pytest: 184 passed, 10 skipped, 69% coverage. 5,591 non-test code lines,
+2,822 test lines and 2,084 Markdown words excluding AGENTS.md.
+Last verified main merge when written: `8daa6070145bdfcc9896d663272e4ed7ea7d3cd7`.
 Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the latest merge.
-Real audio, Hey Rover accuracy, live cloud access and Pi operation remain unverified.
+The diagnostic on the owner's recordings, real audio, Hey Rover accuracy, live cloud access and Pi operation remain unverified.
 
 ## Queued work
 

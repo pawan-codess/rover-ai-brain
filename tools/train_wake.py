@@ -69,6 +69,15 @@ def fit(directory, extractor, model):
     save(network, model)
 
 
+def _detection_score(frames, consecutive):
+    return float(
+        max(
+            (min(frames[i : i + consecutive]) for i in range(len(frames) - consecutive + 1)),
+            default=0.0,
+        )
+    )
+
+
 def wake_scores(directory, model, consecutive=1):
     import numpy as np
     from openwakeword.model import Model
@@ -76,6 +85,7 @@ def wake_scores(directory, model, consecutive=1):
     detector = Model(wakeword_models=[str(model)], inference_framework='onnx')
     scores = {'positive': [], 'negative': [], 'negative_seconds': 0.0}
     for kind in ('positive', 'negative'):
+        scores[f'{kind}_names'] = []
         for path in sorted((directory / kind).glob('*.wav')):
             detector.reset()
             pcm = np.frombuffer(read_pcm(path, bounded=True), dtype='<i2')
@@ -87,13 +97,9 @@ def wake_scores(directory, model, consecutive=1):
                 max(detector.predict(padded[i : i + FRAME]).values())
                 for i in range(0, len(padded) - FRAME + 1, FRAME)
             ]
+            scores[f'{kind}_names'].append(path.name)
             if kind == 'positive':
-                scores[kind].append(
-                    max(
-                        min(frames[i : i + consecutive])
-                        for i in range(len(frames) - consecutive + 1)
-                    )
-                )
+                scores[kind].append(_detection_score(frames, consecutive))
             else:
                 scores[kind].append(frames[WINDOW:])
         if not scores[kind]:
@@ -110,7 +116,7 @@ def _activations(frames, threshold, consecutive):
     return count
 
 
-def report(scores, model, threshold, consecutive):
+def report(scores, model, threshold, consecutive, *, clip_details=False):
     events = [_activations(frames, threshold, consecutive) for frames in scores['negative']]
     missed = int(sum(score < threshold for score in scores['positive']))
     missed_rate = missed / len(scores['positive'])
@@ -122,7 +128,7 @@ def report(scores, model, threshold, consecutive):
         'max_missed_rate': 0.1,
         'max_false_activations_per_hour': 1,
     }
-    return {
+    result = {
         'threshold': threshold,
         'consecutive': consecutive,
         'negative_clips': len(scores['negative']),
@@ -143,9 +149,26 @@ def report(scores, model, threshold, consecutive):
         'onnx_bytes': model.stat().st_size,
     }
 
+    if clip_details:
+        result['missed_positive_clips'] = [
+            {'filename': name, 'score': float(score)}
+            for name, score in zip(scores['positive_names'], scores['positive'], strict=True)
+            if score < threshold
+        ]
+        result['false_triggering_negative_clips'] = [
+            {'filename': name, 'score': _detection_score(frames, consecutive), 'activations': count}
+            for name, frames, count in zip(
+                scores['negative_names'], scores['negative'], events, strict=True
+            )
+            if count
+        ]
+    return result
 
-def calibrate(directory, model, consecutive):
+
+def calibrate(directory, model, consecutive, *, detail_threshold=None):
     scores = wake_scores(directory, model, consecutive)
+    if detail_threshold is not None:
+        return [report(scores, model, detail_threshold, consecutive, clip_details=True)]
     thresholds = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
     return [report(scores, model, threshold, consecutive) for threshold in thresholds]
 
@@ -160,14 +183,27 @@ def main():
     mode.add_argument('--train-only', action='store_true')
     mode.add_argument('--calibrate', action='store_true')
     mode.add_argument('--evaluate-only', action='store_true')
+    parser.add_argument(
+        '--clip-details',
+        action='store_true',
+        help='With --calibrate, report only --threshold and list missed and false-triggering WAVs.',
+    )
     args = parser.parse_args()
+    if args.clip_details and not args.calibrate:
+        parser.error('--clip-details requires --calibrate.')
 
     if not 0 < args.threshold <= 1:
         parser.error('Threshold must be greater than zero and at most one.')
     if args.calibrate:
         print(
             json.dumps(
-                calibrate(args.dataset / 'calibration', args.model, args.consecutive), indent=2
+                calibrate(
+                    args.dataset / 'calibration',
+                    args.model,
+                    args.consecutive,
+                    detail_threshold=args.threshold if args.clip_details else None,
+                ),
+                indent=2,
             )
         )
         return
