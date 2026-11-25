@@ -15,6 +15,10 @@ Pytest covers conversation snapshots, mocked providers, HTTP and simulated contr
 See `tests/test_live_models.py` for live flags and `python -m tools check-models --help`
 for audio checks. Use [upstream wake fixtures](https://github.com/dscripka/openWakeWord/tree/main/tests/data).
 
+Run `python -m tools doctor --test-jarvis` to check offline setup. Add `--online`
+and select the same providers, model files and devices as your launcher. Online
+doctor checks model lists without generating a reply. Use `--help` for options.
+
 ## Windows setup
 
 From the repository root in PowerShell:

@@ -3,6 +3,7 @@
 import argparse
 import statistics
 import time
+from pathlib import Path
 
 from rover import Brain, Memory
 from rover.audio.stt import VoskSTT, WhisperSTT
@@ -69,6 +70,20 @@ def _silero() -> dict[str, int]:
     return {'speech_frames': sum(vad(bytes(2560)) for _ in range(10))}
 
 
+def model_paths(backend, model):
+    """Files required by a standard model profile."""
+    path = Path(model)
+    if backend == 'whisper':
+        return [path / name for name in ('config.json', 'tokenizer.json', 'model.bin')]
+    if backend == 'vosk':
+        return [path / 'am' / 'final.mdl', path / 'conf' / 'model.conf']
+    return [path, path.with_suffix(path.suffix + '.json')]
+
+
+def check_model_files(backend, model):
+    return all(path.is_file() for path in model_paths(backend, model))
+
+
 def _checks(args, provider):
     phrase = 'Hello from Rover'
     prompt = [('user', 'Say hello in five words.')]
@@ -103,6 +118,10 @@ def main(argv=None) -> int:
     for name, check in _checks(args, provider):
         start = time.perf_counter()
         try:
+            if name in ('whisper', 'vosk', 'piper') and not check_model_files(
+                name, getattr(args, f'{name}_model')
+            ):
+                raise ValueError('Model files are missing.')
             checks[name] = {'result': check(), 'seconds': round(elapsed_ms(start) / 1000, 4)}
         except Exception as exc:
             failed = True

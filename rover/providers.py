@@ -6,6 +6,7 @@ import json
 import os
 import re
 import time
+import urllib.parse
 import urllib.request
 from email.utils import parsedate_to_datetime
 from html import unescape
@@ -242,6 +243,27 @@ class Gemini:
         self.timeout = timeout
         self.config = config if config is not None else Config()
         self.prompt = None
+
+    def available_models(self):
+        deadline = time.monotonic() + self.timeout
+        origin = 'https://generativelanguage.googleapis.com/v1beta/models'
+        token = ''
+        models = set()
+        for _ in range(10):
+            query = {'pageSize': 1000}
+            if token:
+                query['pageToken'] = token
+            request = urllib.request.Request(
+                f'{origin}?{urllib.parse.urlencode(query)}', headers={'x-goog-api-key': self.key}
+            )
+            with self._open(request, deadline) as response:
+                page = read_json(response)
+            for entry in page['models']:
+                models.add(entry['name'].removeprefix('models/'))
+            token = page.get('nextPageToken')
+            if not token:
+                return sorted(models)
+        raise ValueError('Model listing exceeded ten pages.')
 
     def _request(self, history, *, stream=False):
         origin = 'https://generativelanguage.googleapis.com/v1beta/models/'
