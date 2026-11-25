@@ -48,3 +48,8 @@
    Use the chosen threshold and frame count. Jarvis remains an explicit test
    mode. Generated audio verifies the workflow only. Keep generated models,
    recordings and credentials out of the repository.
+
+For a separate experiment, add `--phrase-aligned` to `--train-only` and use
+a new ONNX path. It selects five windows near an estimated speech ending
+without editing WAVs. Re-run both models on calibration. Evaluation now uses
+complete 80 ms frames without artificial padding, so old counts may differ.

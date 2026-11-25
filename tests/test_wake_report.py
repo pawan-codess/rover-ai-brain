@@ -60,3 +60,93 @@ def test_calibration_details_match_default_totals(tmp_path, monkeypatch, capsys)
     assert detail == baseline
     assert detail['missed_clips'] == detail['false_activation_clips'] == 1
     assert detail['false_activations'] == 2
+
+
+def test_wav_replay_matches_live_frames_counts_and_resets(tmp_path, monkeypatch):
+    import sys
+    import wave
+    from types import SimpleNamespace
+
+    import pytest
+
+    from rover.audio.wake import WAKE_FRAME_SAMPLES, OpenWake
+    from tools.train_wake import report, wake_scores
+
+    np = pytest.importorskip('numpy')
+    model = tmp_path / 'fixture.onnx'
+    model.touch()
+    resets = []
+    inputs = []
+
+    class FixtureModel:
+        def __init__(self, **kwargs):
+            pass
+
+        def reset(self):
+            resets.append(len(inputs))
+
+        def predict(self, samples):
+            assert len(samples) == WAKE_FRAME_SAMPLES
+            inputs.append(int(samples[0]))
+            return {'fixture': int(samples[0]) / 100}
+
+    monkeypatch.setitem(sys.modules, 'openwakeword.model', SimpleNamespace(Model=FixtureModel))
+    clips = {'positive': [70, 50, 40], 'negative': [65, 65, 65, 0, 80, 80]}
+    for kind, values in clips.items():
+        (tmp_path / kind).mkdir()
+        with wave.open(str(tmp_path / kind / 'clip.wav'), 'wb') as wav:
+            wav.setparams((1, 2, 16000, 0, 'NONE', ''))
+            # A 10 ms fragment must not get padded into a live frame.
+            pcm = np.repeat([*values, 99], WAKE_FRAME_SAMPLES).astype('<i2')[:-1120]
+            wav.writeframes(pcm.tobytes())
+    scores = wake_scores(tmp_path, model, 2)
+    assert resets == [0, 3]
+    assert inputs == clips['positive'] + clips['negative']
+    row = report(scores, model, 0.5, 2)
+    assert row['missed_clips'] == 0
+    assert row['negative_hours'] == round(6 * 0.08 / 3600, 6)
+
+    live = OpenWake(str(model), 0.5, 2)
+    live.reset()
+    decisions = []
+    for value in clips['negative']:
+        frame = np.full(WAKE_FRAME_SAMPLES, value, dtype='<i2').tobytes()
+        decisions.append(live(frame))
+    assert decisions == [False, True, True, False, False, True]
+    assert row['false_activations'] == sum(
+        current and not previous for previous, current in zip([False, *decisions], decisions)
+    )
+    live.reset()
+    assert not live(frame)
+
+
+def test_phrase_alignment_keeps_five_windows_near_speech_without_trimming():
+    import pytest
+
+    from rover.audio.wake import WAKE_FRAME_SAMPLES
+    from tools.train_wake import _positive_windows
+
+    np = pytest.importorskip('numpy')
+    amplitudes = [0, 0, 900, 1300, 0, 1100, 500, *([0] * 16), 180]
+    pcm = np.repeat(amplitudes, WAKE_FRAME_SAMPLES).astype('<i2').tobytes()
+    frames = list(range(len(amplitudes) + 4))
+    assert _positive_windows(frames, pcm, phrase_aligned=True) == [5, 6, 7, 8, 9]
+    assert _positive_windows(frames, pcm, phrase_aligned=False) == frames[-5:]
+
+
+def test_train_only_refuses_existing_onnx(tmp_path, monkeypatch, capsys):
+    import sys
+
+    import pytest
+
+    from tools.train_wake import main
+
+    model = tmp_path / 'existing.onnx'
+    model.write_bytes(b'original')
+    monkeypatch.setattr(
+        sys, 'argv', ['train_wake', str(tmp_path), str(model), '--train-only', '--phrase-aligned']
+    )
+    with pytest.raises(SystemExit, match='2'):
+        main()
+    assert 'Output already exists' in capsys.readouterr().err
+    assert model.read_bytes() == b'original'

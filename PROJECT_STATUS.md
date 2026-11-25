@@ -5,13 +5,15 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
-2026-11-25. Added optional per-clip calibration diagnostics for missed positives
-and false-triggering negatives. Generated calibration fixtures matched default totals.
-Local pytest: 184 passed, 10 skipped, 69% coverage. 5,591 non-test code lines,
-2,822 test lines and 2,084 Markdown words excluding AGENTS.md.
-Last verified main merge when written: `8daa6070145bdfcc9896d663272e4ed7ea7d3cd7`.
+2026-11-25. Added phrase-aligned candidate training and matched WAV calibration
+to the live frame stream. The legacy training window selection remains available.
+Local pytest: 187 passed, 10 skipped, 70% coverage. 5,659 non-test code lines,
+2,912 test lines and 2,142 Markdown words excluding AGENTS.md.
+Last verified main merge when written: `5d311347ca1843ecb627d1d5bc93aca38a6ce0d0`.
 Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the latest merge.
-The diagnostic on the owner's recordings, real audio, Hey Rover accuracy, live cloud access and Pi operation remain unverified.
+Generated calibration fixtures had 2/2 legacy misses and 0/2 aligned misses,
+with zero false wakes for either. Windows calibration and real wake accuracy
+remain unverified on this version.
 
 ## Queued work
 

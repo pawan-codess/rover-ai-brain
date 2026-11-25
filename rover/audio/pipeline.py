@@ -7,6 +7,7 @@ from enum import Enum
 from typing import Protocol
 
 from rover.audio.vad import AdaptiveEnergyVAD
+from rover.audio.wake import WAKE_FRAME_BYTES
 from rover.interfaces import Event, GestureDetected, TouchDetected, UserRecognized
 from rover.text_normalize import normalize_command
 
@@ -171,7 +172,7 @@ class VoicePipeline:
             self.set_state(State.IDLE)
 
     def feed(self, frame: bytes) -> str | None:
-        if len(frame) != 2560:
+        if len(frame) != WAKE_FRAME_BYTES:
             raise ValueError('Expected 80 ms of 16 kHz mono PCM16')
         if self.state == State.IDLE:
             if self.expire_models is not None:
