@@ -4,9 +4,16 @@ import argparse
 import json
 from pathlib import Path
 
+from rover.audio.wake import (
+    WAKE_FRAME_BYTES,
+    WAKE_FRAME_SAMPLES,
+    WAKE_SAMPLE_RATE,
+    OpenWake,
+    consecutive_hits,
+)
 from tools.metrics import read_pcm
 
-FRAME = 1280
+FRAME = WAKE_FRAME_SAMPLES
 WINDOW = 12
 
 
@@ -24,9 +31,37 @@ def windows(extractor, pcm):
     return np.asarray(data)
 
 
-def fit(directory, extractor, model):
+def _phrase_end(pcm):
+    """Estimate the final frame of the strongest speech bout in a one-phrase clip."""
     import numpy as np
-    from onnx import TensorProto, checker, helper, numpy_helper, save
+
+    samples = np.frombuffer(pcm, dtype='<i2').astype(np.float64)
+    rms = np.array(
+        [np.sqrt(np.mean(samples[i : i + FRAME] ** 2)) for i in range(0, len(samples), FRAME)]
+    )
+    peak = rms.max()
+    floor = np.percentile(rms, 20)
+    cutoff = max(80, min(2.5 * floor, 0.35 * peak), 0.12 * peak)
+    active = np.flatnonzero(rms >= cutoff)
+    if not active.size:
+        raise ValueError('No speech activity detected.')
+    # Bridge up to two quiet frames within a phrase, while isolating distant noises.
+    bouts = np.split(active, np.flatnonzero(np.diff(active) > 3) + 1)
+    strongest = max(bouts, key=lambda bout: float(np.sum(rms[bout] ** 2)))
+    return int(strongest[-1])
+
+
+def _positive_windows(frames, pcm, *, phrase_aligned):
+    if not phrase_aligned:
+        return frames[-5:]
+    end = _phrase_end(pcm)
+    start = min(max(0, end - 1), len(frames) - 5)
+    return frames[start : start + 5]
+
+
+def fit(directory, extractor, model, *, phrase_aligned=False):
+    import numpy as np
+    from onnx import TensorProto, checker, helper, numpy_helper
     from sklearn.linear_model import LogisticRegression
 
     examples, labels = [], []
@@ -35,8 +70,16 @@ def fit(directory, extractor, model):
         if not paths:
             raise ValueError(f'No WAV files in {directory / kind}')
         for path in paths:
-            frames = windows(extractor, read_pcm(path, bounded=True))
-            chosen = frames[-5:] if kind == 'positive' else frames[::2]
+            pcm = read_pcm(path, bounded=True)
+            frames = windows(extractor, pcm)
+            try:
+                chosen = (
+                    _positive_windows(frames, pcm, phrase_aligned=phrase_aligned)
+                    if kind == 'positive'
+                    else frames[::2]
+                )
+            except ValueError as exc:
+                raise ValueError(f'{path.name}: {exc}') from exc
             examples.extend(chosen.reshape(len(chosen), -1))
             labels.extend([kind == 'positive'] * len(chosen))
     classifier = LogisticRegression(class_weight='balanced', max_iter=500)
@@ -66,7 +109,8 @@ def fit(directory, extractor, model):
     network = helper.make_model(graph, opset_imports=[helper.make_opsetid('', 13)], ir_version=8)
     checker.check_model(network)
     model.parent.mkdir(parents=True, exist_ok=True)
-    save(network, model)
+    with model.open('xb') as output:
+        output.write(network.SerializeToString())
 
 
 def _detection_score(frames, consecutive):
@@ -79,29 +123,24 @@ def _detection_score(frames, consecutive):
 
 
 def wake_scores(directory, model, consecutive=1):
-    import numpy as np
-    from openwakeword.model import Model
-
-    detector = Model(wakeword_models=[str(model)], inference_framework='onnx')
+    detector = OpenWake(str(model), consecutive=consecutive)
     scores = {'positive': [], 'negative': [], 'negative_seconds': 0.0}
     for kind in ('positive', 'negative'):
         scores[f'{kind}_names'] = []
         for path in sorted((directory / kind).glob('*.wav')):
             detector.reset()
-            pcm = np.frombuffer(read_pcm(path, bounded=True), dtype='<i2')
+            pcm = read_pcm(path, bounded=True)
+            frames = []
+            for start in range(0, len(pcm) - WAKE_FRAME_BYTES + 1, WAKE_FRAME_BYTES):
+                detector(pcm[start : start + WAKE_FRAME_BYTES])
+                frames.append(detector.confidence)
             if kind == 'negative':
-                scores['negative_seconds'] += len(pcm) / 16000
-            tail = (-len(pcm) % FRAME) if kind == 'negative' else FRAME * 4
-            padded = np.pad(pcm, (WINDOW * FRAME, tail))
-            frames = [
-                max(detector.predict(padded[i : i + FRAME]).values())
-                for i in range(0, len(padded) - FRAME + 1, FRAME)
-            ]
+                scores['negative_seconds'] += len(frames) * FRAME / WAKE_SAMPLE_RATE
             scores[f'{kind}_names'].append(path.name)
             if kind == 'positive':
                 scores[kind].append(_detection_score(frames, consecutive))
             else:
-                scores[kind].append(frames[WINDOW:])
+                scores[kind].append(frames)
         if not scores[kind]:
             raise ValueError(f'No evaluation WAV files in {directory / kind}')
     return scores
@@ -110,7 +149,7 @@ def wake_scores(directory, model, consecutive=1):
 def _activations(frames, threshold, consecutive):
     count = run = 0
     for value in frames:
-        run = run + 1 if value >= threshold else 0
+        run = consecutive_hits(run, value, threshold)
         if run == consecutive:
             count += 1
     return count
@@ -121,6 +160,8 @@ def report(scores, model, threshold, consecutive, *, clip_details=False):
     missed = int(sum(score < threshold for score in scores['positive']))
     missed_rate = missed / len(scores['positive'])
     hours = scores['negative_seconds'] / 3600
+    if not hours:
+        raise ValueError('Negative recordings need at least one full 80 ms frame.')
     per_hour = sum(events) / hours
     limits = {
         'min_positive_clips': 20,
@@ -188,7 +229,14 @@ def main():
         action='store_true',
         help='With --calibrate, report only --threshold and list missed and false-triggering WAVs.',
     )
+    parser.add_argument(
+        '--phrase-aligned',
+        action='store_true',
+        help='Select positive windows near the estimated phrase end with --train-only.',
+    )
     args = parser.parse_args()
+    if args.phrase_aligned and not args.train_only:
+        parser.error('--phrase-aligned requires --train-only.')
     if args.clip_details and not args.calibrate:
         parser.error('--clip-details requires --calibrate.')
 
@@ -208,9 +256,16 @@ def main():
         )
         return
     if not args.evaluate_only:
+        if args.model.exists():
+            parser.error(f'Output already exists: {args.model}. Choose a new ONNX path.')
         from openwakeword.utils import AudioFeatures
 
-        fit(args.dataset / 'train', AudioFeatures(inference_framework='onnx'), args.model)
+        fit(
+            args.dataset / 'train',
+            AudioFeatures(inference_framework='onnx'),
+            args.model,
+            phrase_aligned=args.phrase_aligned,
+        )
         if args.train_only:
             print(json.dumps({'trained_model': str(args.model)}))
             return

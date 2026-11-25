@@ -1,5 +1,7 @@
 import time
 
+from rover.audio.wake import WAKE_FRAME_SAMPLES, WAKE_SAMPLE_RATE
+
 
 def run_microphone(pipeline, *, wake_beep=False, stop=None):
     import sounddevice as sd
@@ -12,7 +14,7 @@ def run_microphone(pipeline, *, wake_beep=False, stop=None):
 
     while stop is None or not stop():
         try:
-            sd.check_input_settings(samplerate=16000, channels=1, dtype='int16')
+            sd.check_input_settings(samplerate=WAKE_SAMPLE_RATE, channels=1, dtype='int16')
             _capture(pipeline, sd, wake_beep, stop, connected)
             return
         except sd.PortAudioError as exc:
@@ -30,7 +32,9 @@ def run_microphone(pipeline, *, wake_beep=False, stop=None):
 def _capture(pipeline, sd, wake_beep=False, stop=None, connected=lambda: None):
     # Pause capture before transcription and playback; reopen to discard stale audio.
     original = pipeline.stt
-    stream = sd.RawInputStream(samplerate=16000, channels=1, dtype='int16', blocksize=1280)
+    stream = sd.RawInputStream(
+        samplerate=WAKE_SAMPLE_RATE, channels=1, dtype='int16', blocksize=WAKE_FRAME_SAMPLES
+    )
 
     class PausingSTT:
         def transcribe(self, pcm):
@@ -85,7 +89,7 @@ def _read_loop(pipeline, stream, stop, connected=lambda: None) -> None:
                 pipeline.wake.reset()
             time.sleep(0.15)
             stream.start()
-        frame, overflow = stream.read(1280)
+        frame, overflow = stream.read(WAKE_FRAME_SAMPLES)
         if overflow:
             overflows += 1
             pipeline.emit('audio', 'Microphone overflow. Restarting capture.')

@@ -1,6 +1,14 @@
 import os
 from pathlib import Path
 
+WAKE_SAMPLE_RATE = 16000
+WAKE_FRAME_SAMPLES = 1280
+WAKE_FRAME_BYTES = WAKE_FRAME_SAMPLES * 2
+
+
+def consecutive_hits(hits, confidence, threshold):
+    return hits + 1 if confidence >= threshold else 0
+
 
 def model_directory() -> Path:
     data = Path(os.environ.get('LOCALAPPDATA') or Path.home() / '.local' / 'share')
@@ -47,7 +55,7 @@ class OpenWake:
 
         scores = self.model.predict(np.frombuffer(frame, dtype='<i2'))
         self.confidence = float(max(scores.values(), default=0.0))
-        self.hits = self.hits + 1 if self.confidence >= self.threshold else 0
+        self.hits = consecutive_hits(self.hits, self.confidence, self.threshold)
         return self.hits >= self.consecutive
 
     def reset(self) -> None:
