@@ -141,8 +141,10 @@ def _pipeline(args, memory, provider, config, *, diagnostics=None, playback=None
         expired = stt.expire(now)
         if isinstance(tts, CachedTTS):
             expired = tts.expire(now) or expired
-        if expired and stt.engine is None and (
-            not isinstance(tts, CachedTTS) or tts.engine is None
+        if (
+            expired
+            and stt.engine is None
+            and (not isinstance(tts, CachedTTS) or tts.engine is None)
         ):
             diagnostics('models idle', 'Released inactive voice models.')
 
