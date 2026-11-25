@@ -62,25 +62,7 @@ For WAV input use `python -m tools benchmark INPUT.wav --vosk-model DIR --runs 3
 with up to 30 seconds and 0.5 seconds of ambient audio. It reports reply readiness
 and synthesis. Measure playback separately. `--fixture-transcript` mocks STT.
 
-## Hey Rover training and installation
-
-Use consented 16 kHz mono PCM16 recordings with separate speakers and sessions
-per split. Vary Nepali accents, distance, speed and noise. Include TV and similar
-phrases as negatives. Trim training positives. In the voice environment install
-`scikit-learn` and `onnx` and confirm wake assets are installed.
-
-```sh
-python -m tools.record_wake DATA train positive --count 20
-python -m tools.record_wake DATA train negative --count 20
-python -m tools.train_wake DATA hey_rover.onnx
-python -m tools.train_wake DATA hey_rover.onnx --calibrate --consecutive 3
-python -m tools.train_wake DATA hey_rover.onnx --evaluate-only --threshold 0.5 --consecutive 3
-```
-
-Capture `calibration` and `eval` before training. Evaluate the chosen settings on
-held-out audio, including false wakes per hour. After real-audio validation, copy
-the ONNX to `models/wake/hey_rover.onnx` or set `ROVER_WAKE_MODEL`. Until then use
-the explicit Jarvis testing flag.
+For a real wake model, follow the [Hey Rover checklist](HEY_ROVER.md).
 
 ## Voice resource budget on Linux
 

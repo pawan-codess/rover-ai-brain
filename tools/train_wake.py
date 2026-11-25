@@ -74,34 +74,72 @@ def wake_scores(directory, model, consecutive=1):
     from openwakeword.model import Model
 
     detector = Model(wakeword_models=[str(model)], inference_framework='onnx')
-    scores = {}
+    scores = {'positive': [], 'negative': [], 'negative_seconds': 0.0}
     for kind in ('positive', 'negative'):
-        scores[kind] = []
         for path in sorted((directory / kind).glob('*.wav')):
             detector.reset()
             pcm = np.frombuffer(read_pcm(path, bounded=True), dtype='<i2')
-            padded = np.pad(pcm, (WINDOW * FRAME, 4 * FRAME))
+            if kind == 'negative':
+                scores['negative_seconds'] += len(pcm) / 16000
+            tail = (-len(pcm) % FRAME) if kind == 'negative' else FRAME * 4
+            padded = np.pad(pcm, (WINDOW * FRAME, tail))
             frames = [
                 max(detector.predict(padded[i : i + FRAME]).values())
                 for i in range(0, len(padded) - FRAME + 1, FRAME)
             ]
-            score = max(
-                min(frames[i : i + consecutive]) for i in range(len(frames) - consecutive + 1)
-            )
-            scores[kind].append(float(score))
+            if kind == 'positive':
+                scores[kind].append(
+                    max(
+                        min(frames[i : i + consecutive])
+                        for i in range(len(frames) - consecutive + 1)
+                    )
+                )
+            else:
+                scores[kind].append(frames[WINDOW:])
         if not scores[kind]:
             raise ValueError(f'No evaluation WAV files in {directory / kind}')
     return scores
 
 
+def _activations(frames, threshold, consecutive):
+    count = run = 0
+    for value in frames:
+        run = run + 1 if value >= threshold else 0
+        if run == consecutive:
+            count += 1
+    return count
+
+
 def report(scores, model, threshold, consecutive):
+    events = [_activations(frames, threshold, consecutive) for frames in scores['negative']]
+    missed = int(sum(score < threshold for score in scores['positive']))
+    missed_rate = missed / len(scores['positive'])
+    hours = scores['negative_seconds'] / 3600
+    per_hour = sum(events) / hours
+    limits = {
+        'min_positive_clips': 20,
+        'min_negative_hours': 1,
+        'max_missed_rate': 0.1,
+        'max_false_activations_per_hour': 1,
+    }
     return {
         'threshold': threshold,
         'consecutive': consecutive,
         'negative_clips': len(scores['negative']),
         'positive_clips': len(scores['positive']),
-        'false_activation_clips': sum(score >= threshold for score in scores['negative']),
-        'missed_clips': sum(score < threshold for score in scores['positive']),
+        'negative_hours': round(hours, 6),
+        'false_activation_clips': sum(event > 0 for event in events),
+        'false_activations': sum(events),
+        'false_activations_per_hour': round(per_hour, 3),
+        'missed_clips': missed,
+        'missed_rate': round(missed_rate, 4),
+        'acceptance_limits': limits,
+        'accepted': (
+            len(scores['positive']) >= limits['min_positive_clips']
+            and hours >= limits['min_negative_hours']
+            and missed_rate <= limits['max_missed_rate']
+            and per_hour <= limits['max_false_activations_per_hour']
+        ),
         'onnx_bytes': model.stat().st_size,
     }
 
@@ -118,8 +156,10 @@ def main():
     parser.add_argument('model', type=Path)
     parser.add_argument('--threshold', type=float, default=0.5)
     parser.add_argument('--consecutive', type=int, choices=range(1, 6), default=1)
-    parser.add_argument('--calibrate', action='store_true')
-    parser.add_argument('--evaluate-only', action='store_true')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--train-only', action='store_true')
+    mode.add_argument('--calibrate', action='store_true')
+    mode.add_argument('--evaluate-only', action='store_true')
     args = parser.parse_args()
 
     if not 0 < args.threshold <= 1:
@@ -135,6 +175,9 @@ def main():
         from openwakeword.utils import AudioFeatures
 
         fit(args.dataset / 'train', AudioFeatures(inference_framework='onnx'), args.model)
+        if args.train_only:
+            print(json.dumps({'trained_model': str(args.model)}))
+            return
     scores = wake_scores(args.dataset / 'eval', args.model, args.consecutive)
     print(json.dumps(report(scores, args.model, args.threshold, args.consecutive), indent=2))
 
