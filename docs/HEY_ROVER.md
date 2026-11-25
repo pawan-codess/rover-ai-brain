@@ -53,3 +53,7 @@ For a separate experiment, add `--phrase-aligned` to `--train-only` and use
 a new ONNX path. It selects five windows near an estimated speech ending
 without editing WAVs. Re-run both models on calibration. Evaluation now uses
 complete 80 ms frames without artificial padding, so old counts may differ.
+
+For history checks, run `python -m tools.wake_context DATA MODEL --room-wav ROOM.wav`.
+Use a wake-free room recording outside the final eval split. The report separates
+cold replay, continuous room-prefixed replay, and the live pipeline's first wake.

@@ -5,15 +5,14 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
-2026-11-25. Added phrase-aligned candidate training and matched WAV calibration
-to the live frame stream. The legacy training window selection remains available.
-Local pytest: 187 passed, 10 skipped, 70% coverage. 5,659 non-test code lines,
-2,912 test lines and 2,142 Markdown words excluding AGENTS.md.
-Last verified main merge when written: `5d311347ca1843ecb627d1d5bc93aca38a6ce0d0`.
+2026-11-25. Added room-history comparison on calibration WAVs, including the
+live pipeline replay. Same-seed legacy and phrase-aligned fixture models passed
+through all modes. Both had 0/2 misses and zero false wakes on generated WAVs.
+Local pytest: 189 passed, 10 skipped, 70% coverage. 5,794 non-test code lines,
+2,957 test lines and 2,173 Markdown words excluding AGENTS.md.
+Last verified main merge when written: `10f675026a01b41ba5e857ed0c577e00577e1175`.
 Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the latest merge.
-Generated calibration fixtures had 2/2 legacy misses and 0/2 aligned misses,
-with zero false wakes for either. Windows calibration and real wake accuracy
-remain unverified on this version.
+V3, the actual room context, and candidate accuracy on Windows remain unverified.
 
 ## Queued work
 
