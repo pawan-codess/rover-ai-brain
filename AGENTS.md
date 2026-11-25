@@ -10,10 +10,12 @@ ROVER (RoboCompanion) is a low-cost tabletop companion robot on a Raspberry Pi 4
 ## The owner
 Not a programmer: write reports in plain language. No deadline. Develops on a Windows laptop (PowerShell launcher); no Raspberry Pi yet.
 ## Working rules
-- One branch per task, small commits, open a pull request, never merge to main yourself.
+- One branch per task, small commits, open a pull request.
+- You may merge your own pull request into main only when (a) both CI jobs are green, (b) pytest passes and the conversation snapshot is unchanged unless the task says replies change, and (c) you first tagged the current main as pre-<task>-<date> and pushed the tag. Use a normal merge commit. Never force-push, rewrite history or delete branches. If anything is red or uncertain, do not merge; report instead.
+- The reviewer checks main afterwards by downloading its ZIP. Rollback is an owner operation that resets main to the pre-task tag.
 - Both GitHub CI jobs (ubuntu and windows) must be green before you report. Local tests alone are not enough.
 - Run pytest and ruff. tests/conversation_snapshot.json must stay identical unless the task says replies change.
 - Never claim anything is verified unless you ran it. Label mocks and emulated numbers. No secrets, recordings, databases or model weights in the repo.
 - Final report: branch, commit hash, PR link, push confirmation, GitHub CI status, pytest/ruff/coverage output, code lines and doc words before and after, verified vs unverified, deviations, remaining risks.
 ## History
-Windows voice, Groq SDK and cloud failover are in main (PRs 5-10, see CHANGELOG). Branch codex/pi-voice-budget adds the Linux/Pi launcher and a resource-budget profiler (lazy model loading; cold first reply about 6.7 s on a laptop). Known: CI is failing on commit cb75127 (ubuntu failed, windows cancelled); the branch is not merged; the repo has 14 branches.
+Windows voice, Groq SDK and cloud failover shipped in PRs 5–10. PR #13 added the Linux launcher and voice profiler. See PROJECT_STATUS.md and CHANGELOG.md for results.
