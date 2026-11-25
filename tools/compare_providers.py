@@ -8,7 +8,7 @@ import statistics
 import time
 
 from rover.config import Config
-from rover.providers import PROVIDER_ERRORS, LocalLLM, _configured_cloud, speak_stream
+from rover.providers import PROVIDER_ERRORS, _configured_cloud, speak_stream
 from rover.text_normalize import validate_reply
 
 PROMPTS = (
@@ -79,21 +79,19 @@ def measure(provider, rounds, show_replies):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('providers', nargs='+', choices=('gemini', 'groq', 'local'))
+    parser.add_argument('providers', nargs='+', choices=('gemini', 'groq'))
     parser.add_argument('--rounds', type=int, choices=range(1, 6), default=1)
     parser.add_argument('--show-replies', action='store_true')
     parser.add_argument('--allow-cloud', action='store_true', help='Authorize live cloud requests.')
     args = parser.parse_args(argv)
 
-    if not args.allow_cloud and any(name != 'local' for name in args.providers):
+    if not args.allow_cloud:
         parser.error('Cloud benchmarks require --allow-cloud.')
     os.environ.setdefault('ROVER_MODEL', 'gemini-3.1-flash-lite')
     try:
         config = Config.from_env()
         providers = {
-            name: LocalLLM(config.local_port, config.local_timeout, config=config)
-            if name == 'local'
-            else _configured_cloud(name, config, alternate=True)
+            name: _configured_cloud(name, config, alternate=True)
             for name in dict.fromkeys(args.providers)
         }
     except ValueError as exc:

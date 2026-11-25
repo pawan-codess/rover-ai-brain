@@ -1,4 +1,4 @@
-"""Linux launcher for the standard Whisper, Piper and openWakeWord profile."""
+"""Shared launcher for the standard Whisper, Piper and openWakeWord profile."""
 
 import argparse
 import getpass
@@ -168,7 +168,7 @@ def main(argv=None):
             parser.error('Use launcher options --online or --inspect.')
         runtime_parser = voice_parser(config)
         runtime_parser.allow_abbrev = False
-        parsed = runtime_parser.parse_args([*voice_args, *extra])
+        runtime_parser.parse_args([*voice_args, *extra])
         env = None
         if online:
             env, services = _cloud_environment(parser, args)
@@ -177,8 +177,6 @@ def main(argv=None):
                 if args.check_cloud or status:
                     return status
             if args.benchmark_cloud:
-                if parsed.local:
-                    services.append('local')
                 return _run(
                     '-m',
                     'tools',

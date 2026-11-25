@@ -199,7 +199,7 @@ def main(argv=None):
         parser.error('Voice profiling currently requires Linux.')
     import resource
 
-    if args.local or args.list_devices or args.followup_seconds:
+    if args.list_devices or args.followup_seconds:
         parser.error('Voice profiling uses wake on every turn and the cloud/offline reply chain.')
     if bool(args.wake_wav) != bool(args.speech_wav) or args.no_speaker and not args.wake_wav:
         parser.error('Replay requires both WAV files. --no-speaker is only supported with replay.')

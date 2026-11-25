@@ -1,18 +1,16 @@
 # ROVER AI Brain
 
-Hybrid tabletop companion AI for a shared Raspberry Pi 4. The Python core uses the standard library; audio and cloud intelligence are optional.
-
-**Start here:** [Current project context, working Windows launch and next steps](PROJECT_STATUS.md).
+Rover is the AI brain for a shared Raspberry Pi 4. See [project status](PROJECT_STATUS.md).
 
 ## Start Rover on Windows
 
-For an already configured laptop, open PowerShell in the repository root and run:
+From the configured repository in PowerShell:
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -GroqModel openai/gpt-oss-120b -TestJarvis -VerboseAudio -WakeBeep -FollowupSeconds 12
 ```
 
-Enter the API keys privately when prompted. Say **Hey Jarvis** for now; remove `-TestJarvis` only after installing a validated Hey Rover wake model. Press `Ctrl+C` to stop. No reinstall is needed for routine startup. For first-time setup or troubleshooting, see [Testing](docs/TESTING.md).
+Enter keys privately. Say **Hey Jarvis** until your Hey Rover model is validated. Press `Ctrl+C` to stop. Routine starts need no reinstall. See [setup and troubleshooting](docs/TESTING.md).
 
 ## Other entry points
 

@@ -12,7 +12,7 @@ python3.11 install.py
 ```
 
 The last command prompts for cloud keys privately. For offline use run
-`./rover-voice.sh --test-jarvis`. Local LLM is opt-in via `--local`.
+`./rover-voice.sh --test-jarvis`.
 Use `--help` for setup/provider options and `--voice-help` for devices,
 wake threshold, endpoint, and vocabulary. For a validated custom model,
 drop `--test-jarvis` and use `--wake-model PATH` or the default ONNX path.

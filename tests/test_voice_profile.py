@@ -66,3 +66,26 @@ def test_mock_stt_cache_is_lazy_reused_and_reloaded_after_idle(monkeypatch):
     assert cache.engine is None
     assert cache.transcribe(b'') == 'hello'
     assert loads == [True, True]
+
+
+def test_mock_wake_warms_model_once_before_transcribing():
+    from threading import Event
+
+    started = Event()
+    loads = []
+
+    def factory():
+        loads.append(True)
+        started.set()
+        return SimpleNamespace(transcribe=lambda _: 'hello')
+
+    cache = CachedSTT(factory, 10)
+    pipeline = VoicePipeline(
+        SimpleNamespace(), cache, None, wake=lambda _: True, prepare_models=cache.prepare
+    )
+    assert not started.is_set()
+    pipeline.feed(bytes(2560))
+    assert started.wait(2)
+    cache.prepare()
+    assert cache.transcribe(b'') == 'hello'
+    assert loads == [True]

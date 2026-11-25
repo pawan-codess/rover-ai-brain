@@ -51,6 +51,7 @@ class VoicePipeline:
         min_voiced_frames=1,
         acknowledge_wake=None,
         expire_models=None,
+        prepare_models=None,
         playback=None,
     ):
         if not 0 < silence_frames <= max_frames:
@@ -79,6 +80,7 @@ class VoicePipeline:
         self.recover = recover
         self.acknowledge_wake = acknowledge_wake
         self.expire_models = expire_models
+        self.prepare_models = prepare_models
         self.playback = playback
         self.last_speech = None
         self.trim_silence = onset_frames is not None
@@ -131,6 +133,8 @@ class VoicePipeline:
             or isinstance(event, GestureDetected)
             and event.name == self.activation_gesture
         ):
+            if self.prepare_models is not None:
+                self.prepare_models()
             self.set_state(State.LISTENING)
 
     def speak_idle(self, text):
@@ -171,6 +175,8 @@ class VoicePipeline:
                     frame_ms=round((self.clock() - started) * 1000, 1),
                     confidence=getattr(self.wake, 'confidence', None),
                 )
+                if self.prepare_models is not None:
+                    self.prepare_models()
                 if self.acknowledge_wake is not None:
                     self.acknowledge_wake()
                 self.set_state(State.LISTENING)

@@ -122,7 +122,7 @@ def _parser() -> argparse.ArgumentParser:
     parser.add_argument('--whisper-threads', type=int, default=2)
     parser.add_argument('--piper-model', type=Path)
     parser.add_argument('--espeak', default='espeak')
-    add_provider_options(parser, None)
+    add_provider_options(parser)
     parser.add_argument('--runs', type=int, choices=range(1, 11), default=2)
     return parser
 
@@ -134,8 +134,6 @@ def main(argv=None) -> int:
         config = Config.from_env()
     except ValueError as exc:
         parser.error(str(exc))
-    if args.local_port is None:
-        args.local_port = config.local_port
     provider = configured_provider(parser, args, config)
     stt_factory, tts_factory, models = _backends(args)
     try:
@@ -171,7 +169,6 @@ def _backends(args: argparse.Namespace):
             name
             for enabled, name in (
                 (args.online, 'gemini'),
-                (args.local, 'llama.cpp'),
                 (True, 'offline rules'),
             )
             if enabled
