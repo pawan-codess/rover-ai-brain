@@ -4,6 +4,7 @@ import argparse
 import platform
 import statistics
 import struct
+import sys
 import tempfile
 import time
 import tracemalloc
@@ -92,8 +93,15 @@ def _silero() -> dict:
 
 
 def main(argv=None) -> int:
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('section', choices=('core', 'vad', 'silero'))
+    argv = sys.argv[1:] if argv is None else argv
+    if argv and argv[0] == 'voice':
+        from tools.voice_profile import main as voice_main
+
+        return voice_main(argv[1:])
+    parser = argparse.ArgumentParser(
+        description=__doc__, epilog='Use voice --help for voice profiling.'
+    )
+    parser.add_argument('section', choices=('core', 'vad', 'silero', 'voice'))
     args = parser.parse_args(argv)
     run = {'core': _core, 'vad': _vad, 'silero': _silero}[args.section]
     report_json({**host(), 'architecture': platform.machine(), **run()})

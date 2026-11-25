@@ -93,3 +93,38 @@ background audio. Install only after real-audio validation by copying the
 ONNX into `models/wake/hey_rover.onnx` under the platform's model directory.
 Set `ROVER_WAKE_MODEL` for a different path. Until validated, use the explicit
 Jarvis testing flag. See [current evidence](../PROJECT_STATUS.md).
+
+## Voice resource budget on Linux
+
+Activate the configured voice environment. Run from the repository root with
+your installed model paths and cloud key already in the environment. For a
+dedicated 1,536 MiB cgroup with swap disabled, use:
+
+```bash
+systemd-run --user --scope -p MemoryMax=1536M -p MemorySwapMax=0 \
+  "$(command -v python)" -m tools.pi_profile voice --online \
+  --wake-model "$WAKE_MODEL" --whisper-model "$WHISPER_MODEL" --piper-model "$PIPER_MODEL"
+```
+
+The profiler pins itself and one CPU-heavy dummy vision worker to the same two
+logical CPUs. Say the wake phrase and the same open-ended question on each turn.
+After the last reply, let Rover idle so it can sample RSS after releasing both
+speech models. The first turn includes model loading. The JSON block includes
+individual turns, stage medians, the largest post-speech contributor, process
+peak RSS, cgroup peak memory where available, and before-use, warm and post-release RSS. Native libraries can retain
+allocations after release, so the RSS change can differ from model size.
+
+Use the same command on a Pi to compare under the same constraints. The report
+includes the board model when Linux exposes it. Use `--host-mode native`
+without the systemd wrapper to measure the host's existing limits. The dummy
+worker runs in both modes. For repeatable input, pass `--wake-wav` and
+`--speech-wav` with separate 16 kHz mono PCM16 clips. Add `--no-speaker` only
+when replaying on a headless host. Set the same model files and flags on both
+machines. Cloud first-text is null when the measured reply uses offline rules.
+
+Voice latency starts at the last frame VAD classifies as speech and ends at
+the first device write call, or the WAV handoff with `--no-speaker`. Use an
+audio loopback recording to measure audible onset. The suggested total is
+3,000 ms. To change it, pass
+`--target-ms 'Last voiced frame to first device write=2500'`. Suggestions
+are printed alongside the measurements.

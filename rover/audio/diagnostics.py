@@ -9,6 +9,8 @@ class VoiceDiagnostics:
         self.verbose = verbose
 
     def __call__(self, event: str, message: str, **details) -> None:
+        if event == 'frame timing':
+            return
         for variable in ('GEMINI_API_KEY', 'GROQ_API_KEY'):
             key = os.getenv(variable)
             if key:
