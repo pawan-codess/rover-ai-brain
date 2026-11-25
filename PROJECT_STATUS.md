@@ -6,7 +6,17 @@ The recoverable Windows Groq SDK baseline is tagged `rover-windows-groq-checkpoi
 
 ## Latest change
 
-PR #13 merged lazy speech models and WAV profiling with both CI jobs green. The rollback tag is `pre-pr13`. The repository now documents when an assistant may merge and how the owner reviews and rolls back.
+Cloud-hardening items 1–4 complete: cloud-only routing, reminder and launcher refactor,
+wake-time model loading, and endpoint replay. Defaults remain unchanged. Earlier
+feature work remains queued.
+
+On Linux x86-64 WAV replay with two logical CPUs and a dummy vision worker,
+cold handoff went from 5.26 s to 2.91 s (one turn per version, offline).
+With warm models and a mocked two-sentence cloud stream, the median first WAV,
+last WAV and simulated playback end were 2.58/5.28/7.53 s at 500 ms,
+2.45/5.07/7.36 s at 650 ms and 2.45/4.99/7.18 s at 800 ms.
+Three turns per wait, with custom frame pacing for 500/650 ms. These are replay
+measurements on an 8 GiB cgroup. No speaker was used.
 
 ## Verification status
 
