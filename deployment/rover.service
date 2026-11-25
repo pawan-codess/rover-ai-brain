@@ -1,0 +1,25 @@
+[Unit]
+Description=ROVER tabletop companion voice
+Wants=network-online.target
+After=network-online.target sound.target
+
+[Service]
+Type=simple
+User=rover
+Group=rover
+SupplementaryGroups=audio
+WorkingDirectory=/opt/rover
+EnvironmentFile=/etc/rover.env
+Environment=ROVER_DB=/var/lib/rover/rover.db
+Environment=PYTHONUNBUFFERED=1
+StateDirectory=rover
+StateDirectoryMode=0700
+ExecStart=/opt/rover/.venv/bin/python -m tools.voice_launcher --online
+Restart=on-failure
+RestartSec=5s
+NoNewPrivileges=true
+ProtectSystem=strict
+PrivateTmp=true
+
+[Install]
+WantedBy=multi-user.target
