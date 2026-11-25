@@ -443,7 +443,7 @@ def _configured_cloud(service, config, *, alternate=None):
     return Gemini(key, model, config.cloud_timeout, config=config, retry_503=not alternate)
 
 
-def configured_provider(parser, args, config=None):
+def configured_provider(parser, args, config=None, *, allow_missing_keys=False):
     config = config or Config.from_env()
     cloud = secondary = None
     if args.online:
@@ -452,16 +452,26 @@ def configured_provider(parser, args, config=None):
         try:
             if backup == primary:
                 raise ValueError('Choose a different secondary cloud provider.')
-            cloud = _configured_cloud(primary, config, alternate=backup or alternate)
+            keys = {'groq': 'GROQ_API_KEY', 'gemini': 'GEMINI_API_KEY'}
+
+            def available(service, *, alternate=False):
+                key = keys.get(service)
+                if allow_missing_keys and key and not os.getenv(key, '').strip():
+                    return None
+                return _configured_cloud(service, config, alternate=alternate)
+
+            cloud = available(primary, alternate=backup or alternate)
             if backup:
-                secondary = _configured_cloud(backup, config, alternate=True)
-            elif primary == 'gemini' and alternate and alternate != cloud.model:
+                secondary = available(backup, alternate=True)
+                if cloud is None:
+                    cloud, secondary = secondary, None
+            elif cloud and primary == 'gemini' and alternate and alternate != cloud.model:
                 secondary = Gemini(
                     cloud.key, alternate, config.cloud_timeout, config=config, retry_503=False
                 )
         except ValueError as exc:
             parser.error(str(exc))
-    return FallbackProvider(cloud, secondary=secondary) if cloud else None
+    return FallbackProvider(cloud, secondary=secondary) if args.online else None
 
 
 def add_provider_options(parser) -> None:

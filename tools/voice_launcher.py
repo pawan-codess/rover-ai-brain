@@ -110,12 +110,11 @@ def _cloud_environment(parser, args):
                 warnings.simplefilter('error', getpass.GetPassWarning)
                 secret = getpass.getpass(f'{service} API key (hidden, session only): ').strip()
         except (EOFError, getpass.GetPassWarning):
-            parser.error(
-                f'Set {variable} through your environment or run in an interactive terminal.'
-            )
-        if not secret:
-            parser.error(f'{variable} is required.')
-        env[variable] = secret
+            secret = ''
+        if not secret and (args.check_cloud or args.preflight or args.benchmark_cloud):
+            parser.error(f'{variable} is required for the requested cloud check.')
+        if secret:
+            env[variable] = secret
     return env, services
 
 

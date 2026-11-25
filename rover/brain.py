@@ -157,12 +157,12 @@ class Brain:
 
     def _record_turn(self, text, answer):
         answer = answer[:2000]
-        self.history.extend([('user', text), ('model', answer)])
-        self.history = self.history[-2 * self.config.history_turns :]
         if self.user_id is not None and self.config.history_retention:
             self.memory.append_turn(
                 self.user_id, self.clock(), text, answer, self.config.history_retention
             )
+        self.history.extend([('user', text), ('model', answer)])
+        self.history = self.history[-2 * self.config.history_turns :]
 
     @staticmethod
     def _describe_facts(facts):
