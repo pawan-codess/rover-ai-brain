@@ -1,4 +1,5 @@
 import queue
+import sqlite3
 import subprocess
 import time
 import wave
@@ -137,6 +138,15 @@ class VoicePipeline:
                 self.prepare_models()
             self.set_state(State.LISTENING)
 
+    def recovery_notice(self, text, *, speak=True):
+        self.emit('recovery', text)
+        if speak:
+            try:
+                self.tts.speak(text)
+            except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, wave.Error):
+                # The same notice is already available to the console or display.
+                pass
+
     def speak_idle(self, text):
         try:
             self.set_state(State.SPEAKING)
@@ -232,8 +242,9 @@ class VoicePipeline:
                     and not self.empty_recovery_used
                 ):
                     self.empty_recovery_used = True
-                    self.emit('retry', 'No words recognized. You can try once more.')
                     reopen = True
+                if self.recover:
+                    self.recovery_notice('I didn’t catch that, could you try again?')
                 return None
             self.empty_recovery_used = False
             self.emit('you', text)
@@ -253,12 +264,27 @@ class VoicePipeline:
             if not reopen:
                 self.set_state(State.ENDING)
             return answer
-        except (RuntimeError, OSError, ValueError, subprocess.SubprocessError, wave.Error) as exc:
+        except (
+            RuntimeError,
+            OSError,
+            ValueError,
+            sqlite3.OperationalError,
+            subprocess.SubprocessError,
+            wave.Error,
+        ) as exc:
             if not self.recover:
                 raise
             stage = self.failure_stage or self.state.value.capitalize()
             self.emit('error', f'{stage} failed ({type(exc).__name__}). Try the wake word again.')
+            already_spoke = self.state == State.SPEAKING and self.failure_stage is None
             self.set_state(State.ERROR)
+            if isinstance(exc, sqlite3.OperationalError):
+                notice = 'My memory is busy right now, so please try again in a moment.'
+            elif stage == 'Speaker playback':
+                notice = 'I can’t reach my speaker right now, so please check the connection.'
+            else:
+                notice = 'I couldn’t finish that just now, so please try again.'
+            self.recovery_notice(notice, speak=not already_spoke and stage != 'Speaker playback')
             return None
         finally:
             self._after_turn(reopen)
@@ -277,7 +303,11 @@ class VoicePipeline:
         frames = self.frames
         if self.trim_silence and self.quiet > 2:
             frames = frames[: 2 - self.quiet]
-        text = self.stt.transcribe(b''.join(frames)).strip()
+        raw = self.stt.transcribe(b''.join(frames))
+        text = raw.strip() if isinstance(raw, str) else ''
+        if self.recover:
+            if not text or not any(char.isalnum() for char in text):
+                text = ''
         self._timing('Transcription', started, audio_ms=len(frames) * 80)
         if not text:
             self.emit('no transcript', 'Speech could not be transcribed.')
@@ -317,6 +347,7 @@ class VoicePipeline:
                 playback = self.playback or play_wav
                 playback(wav, on_start=submitted)
             else:
+                self.failure_stage = 'Speaker playback'
                 self.tts.speak(chunk)
             self.failure_stage = None
             spoke = True

@@ -83,7 +83,7 @@ def main() -> int:
         if args.list_devices or args.input_device is not None or args.output_device is not None:
             if _select_devices(args):
                 return 0
-        provider = configured_provider(parser, args, config)
+        provider = configured_provider(parser, args, config, allow_missing_keys=True)
         memory = Memory(args.db)
         pipeline = _pipeline(args, memory, provider, config)
         pipeline.emit('ready', 'Wake detector ready. Ctrl+C to exit.')

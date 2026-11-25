@@ -4,15 +4,30 @@ import time
 def run_microphone(pipeline, *, wake_beep=False, stop=None):
     import sounddevice as sd
 
-    try:
-        sd.check_input_settings(samplerate=16000, channels=1, dtype='int16')
-        sd.query_devices(kind='output')
-        _capture(pipeline, sd, wake_beep, stop)
-    except sd.PortAudioError as exc:
-        raise RuntimeError(f'Audio device unavailable or disconnected: {exc}') from exc
+    recovering = False
+
+    def connected():
+        nonlocal recovering
+        recovering = False
+
+    while stop is None or not stop():
+        try:
+            sd.check_input_settings(samplerate=16000, channels=1, dtype='int16')
+            _capture(pipeline, sd, wake_beep, stop, connected)
+            return
+        except sd.PortAudioError as exc:
+            if not pipeline.recover:
+                raise RuntimeError(f'Audio input disconnected: {exc}') from exc
+            pipeline.reset_capture()
+            if not recovering:
+                pipeline.recovery_notice(
+                    'I can’t hear you right now, so please reconnect my microphone.'
+                )
+                recovering = True
+            time.sleep(1)
 
 
-def _capture(pipeline, sd, wake_beep=False, stop=None):
+def _capture(pipeline, sd, wake_beep=False, stop=None, connected=lambda: None):
     # Pause capture before transcription and playback; reopen to discard stale audio.
     original = pipeline.stt
     stream = sd.RawInputStream(samplerate=16000, channels=1, dtype='int16', blocksize=1280)
@@ -27,7 +42,7 @@ def _capture(pipeline, sd, wake_beep=False, stop=None):
         pipeline.acknowledge_wake = lambda: _acknowledge(pipeline, stream)
     pipeline.stt = PausingSTT()
     try:
-        _read_loop(pipeline, stream, stop)
+        _read_loop(pipeline, stream, stop, connected)
 
     finally:
         pipeline.acknowledge_wake = original_ack
@@ -49,7 +64,7 @@ def _acknowledge(pipeline, stream) -> None:
         stream.start()
 
 
-def _read_loop(pipeline, stream, stop) -> None:
+def _read_loop(pipeline, stream, stop, connected=lambda: None) -> None:
     from rover.audio.pipeline import State
     from rover.runtime import deliver_due
 
@@ -83,6 +98,7 @@ def _read_loop(pipeline, stream, stop) -> None:
             stream.start()
             continue
         overflows = 0
+        connected()
         pipeline.feed(bytes(frame))
         if not stream.active:
             time.sleep(0.15)

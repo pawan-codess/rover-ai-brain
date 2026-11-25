@@ -6,16 +6,14 @@ and [Linux setup](deployment/README.md).
 
 ## Latest change
 
-2026-11-25. Cloud-hardening items 1–4 are complete. Project handoff fields and the queue are restored, and Vosk has a separate optional install.
-Last verified main merge: `880fff8ed9951a12b3890795b6ce4316735aee72`, Ubuntu and Windows passed.
-Its local baseline was 136 passed, 10 skipped, 66% coverage, 4,903 non-test code lines, 2,205 test lines and 2,042 Markdown words excluding AGENTS.md.
-Live audio, live cloud timing, the 1,536 MiB run and Pi integration remain unverified.
+2026-11-25. Items 5–7 complete: voice recovery and 1,000-turn soak, local sensitive-message replies, and profile privacy commands.
+Local pytest: 171 passed, 10 skipped, 67% coverage. This tree has 5,115 non-test code lines, 2,596 test lines and 2,196 Markdown words excluding AGENTS.md.
+Last verified main merge when written: `89255bd668b25c75550e19ff04d9cd6ca6feb66e`, Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the checks and merge hash after this change lands.
+In the simulated soak, Python retained about 12 KiB (peak 23 KiB) and SQLite grew 4 KiB after checkpointing.
+Live audio recovery, live cloud, the 1,536 MiB run and Pi integration remain unverified.
 
 ## Queued work
 
-5. Failure-matrix and 1,000-turn soak tests.
-6. Sensitive-message safety (self-harm, emergencies, medicine questions) with ROVER_EMERGENCY_TEXT, no hard-coded phone numbers.
-7. Privacy commands (what do you store, delete everything, export my data).
 8. `python -m tools doctor` readiness check.
 9. deployment/rover.service for systemd.
 10. One-page Hey Rover recording and training checklist.
@@ -33,6 +31,5 @@ Owner-only items (cannot be done by Codex): record consented Hey Rover audio; te
 | Voice resource budget | Linux x86-64 WAV replay, two logical CPUs, one CPU load worker, Alexa test wake, Whisper tiny.en, Piper and offline rules. Three turns. Median last voiced frame to WAV handoff 2.84 s, cold turn 6.68 s, peak process RSS 570 MiB, RSS fell 103 MiB after release. Piper synthesis was the largest median stage at 1.06 s. A later offline replay cold handoff improved from 5.26 s to 2.91 s. Mocked two-sentence replay at 500/650/800 ms gave first WAV medians of 2.58/2.45/2.45 s and simulated finish of 7.53/7.36/7.18 s. | The host cgroup was 8 GiB. The 1,536 MiB run, live cloud, physical audio and Pi measurements remain pending. |
 | Linux and Pi | Ubuntu launcher and regression tests use desktop CI. Groq SDK dependencies resolved for Linux ARM64. | All native Pi execution, audio devices, shared workload, OLED/vision/sensors and real controller safety. |
 
-Next, measure live turns and wake accuracy, then profile RAM, CPU and temperature
-with teammate workloads. Disconnect motors before physical integration. See
-[tests](docs/TESTING.md), [safety](docs/ARCHITECTURE.md) and [history](CHANGELOG.md).
+Next engineering task: item 8. Disconnect motors before physical integration.
+See [tests](docs/TESTING.md), [safety](docs/ARCHITECTURE.md) and [history](CHANGELOG.md).
