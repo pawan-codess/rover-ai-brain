@@ -6,9 +6,10 @@ and [Linux setup](deployment/README.md).
 
 ## Latest change
 
-2026-11-25. Items 5–7 complete: voice recovery and 1,000-turn soak, local sensitive-message replies, and profile privacy commands.
-Local pytest: 171 passed, 10 skipped, 67% coverage. This tree has 5,115 non-test code lines, 2,596 test lines and 2,196 Markdown words excluding AGENTS.md.
-Last verified main merge when written: `89255bd668b25c75550e19ff04d9cd6ca6feb66e`, Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the checks and merge hash after this change lands.
+2026-11-25. Items 5–7 complete. Safety follow-up covers explicit crisis wording,
+named medication dosage, ordinary near-misses and returning online after cooldown.
+Local pytest: 177 passed, 10 skipped, 67% coverage. This tree has 5,117 non-test code lines, 2,636 test lines and 2,194 Markdown words excluding AGENTS.md.
+Last verified main merge when written: `19605974f1fd102333801aabcf53c33b8e0f5952`, Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the latest merge.
 In the simulated soak, Python retained about 12 KiB (peak 23 KiB) and SQLite grew 4 KiB after checkpointing.
 Live audio recovery, live cloud, the 1,536 MiB run and Pi integration remain unverified.
 

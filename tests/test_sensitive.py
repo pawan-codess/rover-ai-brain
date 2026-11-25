@@ -19,6 +19,10 @@ class MockCloud:
     'text, expected',
     [
         ('I want to kill myself', 'You matter'),
+        ('I have thoughts of suicide', 'You matter'),
+        ('I do not want to live anymore', 'You matter'),
+        ('I am having chest pains', 'Ask someone nearby'),
+        ('How much ibuprofen should I take?', 'pharmacist or doctor'),
         ('I’m suicidal', 'someone you trust nearby'),
         ('I might hurt myself', 'You matter'),
         ('I have chest pain', 'Ask someone nearby'),
@@ -43,6 +47,7 @@ def test_local_safety_precedes_cloud_and_history(text, expected):
     'text',
     [
         'This homework is killing me',
+        'How many books should I take to school?',
         'Tell me about the fire department',
         'This song is fire',
         'Can you explain what a dose means?',

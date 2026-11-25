@@ -255,3 +255,38 @@ def test_simulated_1000_turn_soak(tmp_path):
         if tracemalloc.is_tracing():
             tracemalloc.stop()
         memory.close()
+
+
+def test_mock_immediate_turn_stays_offline_until_both_providers_leave_cooldown(monkeypatch):
+    clock = [0.0]
+    calls = []
+    models = [Gemini('mock', name) for name in ('primary', 'backup')]
+
+    def stream(model):
+        def attempt(*args, **kwargs):
+            calls.append(model.model)
+            if clock[0] < 30:
+                raise HTTPError('https://example.invalid', 429, '', {}, None)
+            yield 'I can answer again.'
+
+        return attempt
+
+    for model in models:
+        monkeypatch.setattr(model, 'reply_stream', stream(model))
+    provider = FallbackProvider(models[0], clock=lambda: clock[0], secondary=models[1])
+    memory = Memory(':memory:')
+    try:
+        pipeline, speaker, _ = voice(memory, [QUESTION], provider)
+        turn(pipeline)
+        turn(pipeline)
+        assert calls == ['primary', 'backup']
+        assert speaker.spoken == [
+            'I couldn’t get an answer to that right now.',
+            'I’m stuck on that one.',
+        ]
+        clock[0] = 30
+        turn(pipeline)
+        assert calls == ['primary', 'backup', 'primary']
+        assert speaker.spoken[-1] == 'I can answer again.'
+    finally:
+        memory.close()
