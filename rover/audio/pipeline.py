@@ -50,6 +50,8 @@ class VoicePipeline:
         recover=False,
         min_voiced_frames=1,
         acknowledge_wake=None,
+        expire_models=None,
+        playback=None,
     ):
         if not 0 < silence_frames <= max_frames:
             raise ValueError('Invalid frame limits')
@@ -76,6 +78,8 @@ class VoicePipeline:
         self.empty_recovery_used = False
         self.recover = recover
         self.acknowledge_wake = acknowledge_wake
+        self.expire_models = expire_models
+        self.playback = playback
         self.last_speech = None
         self.trim_silence = onset_frames is not None
 
@@ -156,6 +160,8 @@ class VoicePipeline:
         if len(frame) != 2560:
             raise ValueError('Expected 80 ms of 16 kHz mono PCM16')
         if self.state == State.IDLE:
+            if self.expire_models is not None:
+                self.expire_models()
             started = self.clock()
             if self.wake(frame):
                 self.empty_recovery_used = False
@@ -182,7 +188,10 @@ class VoicePipeline:
             self.reset_capture()
             return self.feed(frame)
         self.frames.append(frame)
-        if self.vad(frame):
+        started = self.clock()
+        voiced = self.vad(frame)
+        self._timing('VAD frame', started, quiet_event=True)
+        if voiced:
             self.voiced_frames += 1
             self.last_speech = self.clock()
             if not self.heard:
@@ -268,9 +277,10 @@ class VoicePipeline:
             self.emit('no transcript', 'Speech could not be transcribed.')
         return text
 
-    def _timing(self, stage: str, start: float, **details) -> None:
+    def _timing(self, stage: str, start: float, *, quiet_event=False, **details) -> None:
         elapsed = (self.clock() - start) * 1000
-        self.emit('timing', f'{stage}: {elapsed:.0f} ms', **details)
+        event = 'frame timing' if quiet_event else 'timing'
+        self.emit(event, f'{stage}: {elapsed:.0f} ms', stage=stage, elapsed_ms=elapsed, **details)
 
     def _reply(self, text: str) -> str:
         self.set_state(State.THINKING)
@@ -298,7 +308,8 @@ class VoicePipeline:
                         self._timing('Last voiced frame to first device write', self.last_speech)
 
                 self.failure_stage = 'Speaker playback'
-                play_wav(wav, on_start=submitted)
+                playback = self.playback or play_wav
+                playback(wav, on_start=submitted)
             else:
                 self.tts.speak(chunk)
             self.failure_stage = None
@@ -309,9 +320,9 @@ class VoicePipeline:
             if hasattr(self.brain, 'respond_voice')
             else self.brain.respond(text)
         )
-        self.emit('provider', getattr(self.brain, 'last_response_backend', 'offline rules'))
         if not spoke:
             speak_chunk(answer)
+        self.emit('provider', getattr(self.brain, 'last_response_backend', 'offline rules'))
         if self.last_speech is not None:
             self._timing('Last voiced frame to playback complete', self.last_speech)
         return answer

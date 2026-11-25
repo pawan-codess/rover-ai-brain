@@ -4,11 +4,13 @@ import argparse
 import sqlite3
 import subprocess
 import sys
+import time
 from pathlib import Path
 
 from rover import Brain, Memory, configured_provider
 from rover.audio.capture import run_microphone
 from rover.audio.diagnostics import VoiceDiagnostics
+from rover.audio.model_cache import CachedSTT, CachedTTS
 from rover.audio.pipeline import VoicePipeline
 from rover.audio.stt import VoskSTT, WhisperSTT, load_vocabulary
 from rover.audio.tts import EspeakTTS, PiperTTS
@@ -47,6 +49,7 @@ def _parser(config: Config) -> argparse.ArgumentParser:
     parser.add_argument('--input-device', type=_device)
     parser.add_argument('--output-device', type=_device)
     parser.add_argument('--vocabulary-file', type=Path)
+    parser.add_argument('--model-idle-seconds', type=float, default=120)
     parser.add_argument('--whisper-threads', type=int, default=2)
     parser.add_argument('--wake-model', default=default_wake_model())
     parser.add_argument('--wake-consecutive', type=int, choices=range(1, 6), default=1)
@@ -83,7 +86,7 @@ def main() -> int:
         provider = configured_provider(parser, args, config)
         memory = Memory(args.db)
         pipeline = _pipeline(args, memory, provider, config)
-        pipeline.emit('ready', 'Models loaded. Ctrl+C to exit.')
+        pipeline.emit('ready', 'Wake detector ready. Ctrl+C to exit.')
         run_microphone(pipeline, wake_beep=args.wake_beep)
     except KeyboardInterrupt:
         pass
@@ -105,10 +108,13 @@ def main() -> int:
     return 0
 
 
-def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config) -> VoicePipeline:
+def _pipeline(args, memory, provider, config, *, diagnostics=None, playback=None):
     if not 0.08 <= args.speech_start_seconds <= 10:
         raise ValueError('Speech start timeout must be between 0.08 and 10 seconds.')
-    diagnostics = VoiceDiagnostics(args.verbose)
+    if not 0 < args.model_idle_seconds < float('inf'):
+        raise ValueError('Model idle time must be positive and finite.')
+    if diagnostics is None:
+        diagnostics = VoiceDiagnostics(args.verbose)
     recognizer = Path(args.vosk_model or args.whisper_model).name
     voice = Path(args.piper_model).stem if args.piper_model else 'eSpeak'
     sources = _provider_names(provider)
@@ -116,19 +122,32 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
     diagnostics('rover', 'AI Companion')
     diagnostics('setup', f'Wake: {wake_name} | STT: {recognizer} | Voice: {voice}')
     diagnostics('setup', f'Reply chain: {sources}')
-    diagnostics('loading', 'Speech recognition')
     hints = {'vocabulary': load_vocabulary(args.vocabulary_file)} if args.vocabulary_file else {}
-    stt = (
-        VoskSTT(args.vosk_model)
-        if args.vosk_model
-        else WhisperSTT(args.whisper_model, args.whisper_threads, **hints)
-    )
-    diagnostics('loading', 'Speech synthesis')
+
+    def build_stt():
+        if args.vosk_model:
+            return VoskSTT(args.vosk_model)
+        return WhisperSTT(args.whisper_model, args.whisper_threads, **hints)
+
+    stt = CachedSTT(build_stt, args.model_idle_seconds)
     tts = (
-        PiperTTS(args.piper_model)
+        CachedTTS(lambda: PiperTTS(args.piper_model), args.model_idle_seconds)
         if args.piper_model
         else EspeakTTS(args.espeak, args.espeak_voice, args.espeak_rate)
     )
+
+    def expire_models():
+        now = time.monotonic()
+        expired = stt.expire(now)
+        if isinstance(tts, CachedTTS):
+            expired = tts.expire(now) or expired
+        if (
+            expired
+            and stt.engine is None
+            and (not isinstance(tts, CachedTTS) or tts.engine is None)
+        ):
+            diagnostics('models idle', 'Released inactive voice models.')
+
     vad = SileroVAD() if args.silero else AdaptiveEnergyVAD(args.vad_threshold)
     diagnostics('loading', 'Wake model')
     brain = Brain(memory, provider, config=config)
@@ -146,6 +165,8 @@ def _pipeline(args: argparse.Namespace, memory: Memory, provider, config: Config
         onset_frames=round(args.speech_start_seconds / 0.08),
         diagnostics=diagnostics,
         recover=True,
+        expire_models=expire_models,
+        playback=playback,
         min_voiced_frames=args.min_speech_ms // 80,
     )
 
