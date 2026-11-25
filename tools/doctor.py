@@ -194,8 +194,13 @@ def main(argv=None):
             'Rover configuration', False, 'Restore valid ROVER_* settings in rover/config.py.'
         )
         return 1
+    audio_fix = VOICE_INSTALL
+    if sys.platform.startswith('linux'):
+        audio_fix = (
+            'On Raspberry Pi OS or Ubuntu run sudo apt install libportaudio2, then ' + VOICE_INSTALL
+        )
     packages = [
-        ('sounddevice', VOICE_INSTALL),
+        ('sounddevice', audio_fix),
         ('openwakeword', VOICE_INSTALL),
         ('numpy', VOICE_INSTALL),
     ]

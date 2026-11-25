@@ -29,6 +29,7 @@ def test_mock_offline_profile_needs_no_cloud_key(monkeypatch, capsys, tmp_path):
 
 
 def test_mock_doctor_distinguishes_missing_key_model_and_network(monkeypatch, capsys, tmp_path):
+    monkeypatch.setattr('tools.doctor.sys.platform', 'linux')
     monkeypatch.setattr('tools.doctor._importable', lambda _: False)
     monkeypatch.setattr('tools.doctor.check_model_files', lambda *_: False)
     monkeypatch.setenv('GROQ_API_KEY', 'secret-groq-value')
@@ -48,6 +49,7 @@ def test_mock_doctor_distinguishes_missing_key_model_and_network(monkeypatch, ca
     ]
     assert main(flags) == 1
     output = capsys.readouterr().out
+    assert 'sudo apt install libportaudio2' in output
     assert 'PASS Groq is reachable' in output
     assert 'FAIL Groq primary model ID is listed' in output
     assert 'FAIL Gemini key is set' in output
