@@ -53,6 +53,7 @@ Compare tiny.en/base.en speed, empty transcripts and word errors. Compare hotwor
 and initial prompts with a private UTF-8 vocabulary file, one phrase per line.
 
 Use `TMPDIR="$PWD" python -m tools profile core` (or `vad` or desktop `silero`).
+For optional Vosk, run `python -m pip install -r requirements-vosk.txt` in the voice environment.
 For WAV input use `python -m tools benchmark INPUT.wav --vosk-model DIR --runs 3`
 with up to 30 seconds and 0.5 seconds of ambient audio. It reports reply readiness
 and synthesis. Measure playback separately. `--fixture-transcript` mocks STT.

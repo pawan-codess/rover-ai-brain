@@ -19,7 +19,7 @@ drop `--test-jarvis` and use `--wake-model PATH` or the default ONNX path.
 
 Assets live under `~/.local/share/ROVER/models`; wake feature assets are in the
 virtual environment. Keep models, credentials, recordings and databases private.
-Leave desktop Silero off the shared Pi. Vosk can be tested directly via
+Leave desktop Silero off the shared Pi. Install `requirements-vosk.txt` separately to try Vosk via
 `.venv/bin/python voice_cli.py --vosk-model DIR --wake-model hey_jarvis`.
 Check [status](../PROJECT_STATUS.md) and [controller safety](../docs/ARCHITECTURE.md)
 before connecting motors.
