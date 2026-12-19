@@ -20,6 +20,16 @@ TIMING = (
 )
 
 
+def normalize_meridiem(text: str) -> str:
+    """Write "a.m." and "p.m." (as speech recognition often does) as "am" and "pm"."""
+    return re.sub(
+        rf"(\d|\b{WORD_CLOCK}|o['’]clock)( ?)([ap])\. ?m\b\.?",
+        lambda m: f'{m[1]}{m[2]}{m[3].lower()}m',
+        text,
+        flags=re.I,
+    )
+
+
 def normalize_spoken_time(text: str) -> str:
     def clock(match):
         prefix, hour, suffix = match.groups()
@@ -64,7 +74,7 @@ class Reminder:
 
 
 def parse_time(value: str, now: datetime) -> tuple[float, bool]:
-    text = normalize_spoken_time(value.lower())
+    text = normalize_spoken_time(normalize_meridiem(value.lower()))
     daily = text.startswith('every day ')
     tomorrow = text.startswith('tomorrow ')
     relative = re.fullmatch(rf'in ({DURATION})', text)
@@ -100,7 +110,7 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
 
 
 def parse_reminder(text: str, now: datetime) -> Reminder | None:
-    text = text.strip().rstrip('.!?')
+    text = normalize_meridiem(text).strip().rstrip('.!?')
     alarm = re.fullmatch(r'(set an alarm for|wake me up) (.+)', text, re.I)
     if alarm:
         timing = alarm[2]
