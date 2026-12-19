@@ -161,3 +161,9 @@ def test_names_and_identity_with_fillers(brain):
     assert brain.respond('Do you know my name?') == 'Pawan'
     assert brain.respond('Hey Rover.') == 'Hi, Pawan!'
     assert brain.respond('Who built you?').endswith('built by the RoboCompanion project team.')
+
+
+def test_offline_reads_facts_back_only_for_questions(brain):
+    brain.respond('My favorite food is momo')
+    assert brain.respond('What food do I like?') == 'I remember: favorite food: momo'
+    assert 'momo' not in brain.respond('I love food')

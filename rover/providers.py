@@ -13,18 +13,7 @@ from html import unescape
 
 from rover.config import Config, cloud_services
 from rover.identity import DEFAULT_NAME, IDENTITY
-from rover.streaming import (
-    PROVIDER_ERRORS as PROVIDER_ERRORS,
-)
-from rover.streaming import (
-    StreamPlaybackError as StreamPlaybackError,
-)
-from rover.streaming import (
-    speak_stream as speak_stream,
-)
-from rover.streaming import (
-    timed_stream as timed_stream,
-)
+from rover.streaming import PROVIDER_ERRORS, timed_stream
 from rover.text_normalize import validate_reply
 
 # Phrases the robot itself acts on; the model only ever suggests them.

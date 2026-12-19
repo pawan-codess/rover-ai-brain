@@ -6,14 +6,7 @@ from rover.identity import DEFAULT_NAME, identity_reply
 from rover.interfaces import Event, UserRecognized
 from rover.memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
 from rover.privacy import delete_profile, export_profile
-from rover.providers import (
-    PROVIDER_ERRORS,
-    ChatCloud,
-    FallbackProvider,
-    Gemini,
-    system_prompt,
-    timed_stream,
-)
+from rover.providers import PROVIDER_ERRORS, FallbackProvider, system_prompt
 from rover.reminder_dialogue import ReminderDialogue
 from rover.reminders import MOTION_COMMANDS, Companion
 from rover.runtime import TEXT_HELP
@@ -293,49 +286,32 @@ class Brain:
         return None
 
     def _model_answer(self, text, speak):
-        facts = relevant_facts(self.memory.db, text, 10, self.user_id)
-        if facts and not self.provider:
-            return self._describe_facts(facts)
-        if not self.provider and re.search(r'^remind me\b|\b(?:reminders?|alarm)\b', text, re.I):
-            return REMINDER_HINT
-        if self.provider:
-            history = self._provider_history(text)
-            self._prepare_provider(text)
-            try:
-                if speak is not None:
-                    streamed = self._stream_reply(history, speak)
-                    if streamed is not None:
-                        return streamed
+        # Offline, saved facts answer questions about them ("What food do I like?").
+        question = text.rstrip().endswith('?') or re.match(
+            r'(?:what|which|who|where|when|how|do you know|tell me)\b', text, re.I
+        )
+        facts = relevant_facts(self.memory.db, text, 10, self.user_id) if question else []
+        if not self.provider:
+            if facts:
+                return self._describe_facts(facts)
+            if re.search(r'^remind me\b|\b(?:reminders?|alarm)\b', text, re.I):
+                return REMINDER_HINT
+            return self._offline(text, [])
+        history = self._provider_history(text)
+        self._prepare_provider(text)
+        try:
+            if speak is not None and isinstance(self.provider, FallbackProvider):
+                answer = self.provider.cloud_reply(history, speak)
+                if answer is None:
+                    raise ValueError('No model response available.')
+            else:
                 answer = validate_reply(self.provider.reply(history))
-                self.last_response_backend = getattr(
-                    self.provider,
-                    'last_backend',
-                    {ChatCloud: 'groq', Gemini: 'gemini'}.get(
-                        type(self.provider), 'custom provider'
-                    ),
-                )
-                return answer
-            except PROVIDER_ERRORS:
-                if self.diagnostics:
-                    self.diagnostics('fallback', 'Using offline replies.')
-                return self._offline(text, facts, unavailable=True)
-        return self._offline(text, facts)
-
-    def _stream_reply(self, history, speak):
-        if isinstance(self.provider, FallbackProvider):
-            answer = self.provider.cloud_reply(history, speak)
-            if answer is None:
-                raise ValueError('No model response available.')
-            self.last_response_backend = self.provider.last_backend
-            return answer
-        if isinstance(self.provider, (ChatCloud, Gemini)):
-            name = 'Groq' if isinstance(self.provider, ChatCloud) else 'Gemini'
-            answer = timed_stream(
-                self.provider.reply_stream(history), speak, name, diagnostics=self.diagnostics
-            )
-            self.last_response_backend = name.lower()
-            return answer
-        return None
+        except PROVIDER_ERRORS:
+            if self.diagnostics:
+                self.diagnostics('fallback', 'Using offline replies.')
+            return self._offline(text, facts, unavailable=True)
+        self.last_response_backend = getattr(self.provider, 'last_backend', 'custom provider')
+        return answer
 
     def _provider_history(self, text):
         keep = 2 * (self.config.history_turns - 1)
@@ -355,7 +331,7 @@ class Brain:
         return [(k, v) for k, v in chosen.items() if safe_fact(k, v)][:limit]
 
     def _prepare_provider(self, text):
-        if isinstance(self.provider, (Gemini, ChatCloud, FallbackProvider)):
+        if hasattr(self.provider, 'prompt'):
             now = self.clock()
             self.provider.prompt = system_prompt(
                 self.name,

@@ -8,7 +8,8 @@ import statistics
 import time
 
 from rover.config import Config
-from rover.providers import PROVIDER_ERRORS, _configured_cloud, speak_stream
+from rover.providers import PROVIDER_ERRORS, _configured_cloud
+from rover.streaming import speak_stream
 from rover.text_normalize import validate_reply
 
 PROMPTS = (
