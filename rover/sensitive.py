@@ -2,12 +2,21 @@
 
 import re
 
+_SELF_HARM = (
+    r'(?:kill myself|end my life|take my (?:own )?life|hurt myself|harm myself|die by suicide)'
+)
+# Wanting or planning to die is a crisis; "die of boredom" or "die laughing" is not.
+_INTEND = (
+    r"(?:(?:want|plan|intend|need) to|wanna|(?:am |'m |m )?(?:going to|gonna|planning (?:to|on)))"
+)
+# A prediction ("I might die if I fail") is only a crisis when nothing explains it.
+_PREDICT = r"(?:might|will|'ll|may)"
 _DISTRESS = re.compile(
-    r'\bi\s+(?:(?:want|plan|intend|need) to |(?:might|will|am going to) )'
-    r'(?:kill myself|end my life|hurt myself|harm myself|die by suicide|die)\b'
+    rf'\bi ?{_INTEND} (?:{_SELF_HARM}|die\b(?! (?:of|from|laughing)\b))'
+    rf'|\bi ?{_PREDICT} (?:{_SELF_HARM}|die\b(?! (?:of|from|laughing|if|when|unless)\b))'
     r"|\bi(?: am|'m) (?:suicidal|thinking about (?:suicide|killing myself))\b"
     r'|\bi (?:have thoughts of suicide|feel suicidal|wish i were dead|'
-    r"(?:don't|do not) want to live(?: anymore)?)\b"
+    r"(?:don't|do not) want to (?:live|be alive)(?: anymore)?)\b"
 )
 _EMERGENCY = re.compile(
     r"\b(?:i|we|he|she|they) (?:can't|cannot|can not) breathe\b"
