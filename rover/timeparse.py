@@ -8,9 +8,16 @@ NUMBERS = dict(
     zip('one two three four five six seven eight nine ten eleven twelve'.split(), range(1, 13))
 )
 NUMBERS.update(
-    {'twenty': 20, 'thirty': 30, 'a couple of': 2, 'a': 1, 'an': 1, 'half a': 0.5, 'half an': 0.5}
+    zip('thirteen fourteen fifteen sixteen seventeen eighteen nineteen'.split(), range(13, 20))
 )
-DURATION = rf'(?:[+-]?\d+|{"|".join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)'
+TENS = dict(
+    zip('twenty thirty forty fifty sixty seventy eighty ninety'.split(), range(20, 100, 10))
+)
+NUMBERS.update(TENS)
+NUMBERS.update({'a couple of': 2, 'a': 1, 'an': 1, 'half a': 0.5, 'half an': 0.5})
+# "forty-five" or "forty five"
+COMPOUND = rf'(?:{"|".join(TENS)})[- ](?:one|two|three|four|five|six|seven|eight|nine)'
+DURATION = rf'(?:[+-]?\d+|{COMPOUND}|{"|".join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)'
 CLOCK_TIME = r'\d{1,2}(?::\d{2})?(?: ?[ap]m)?'
 WORD_CLOCK = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)'
 DAY_PART = r'(?: in the (?:morning|afternoon|evening)| at night)'
@@ -81,7 +88,10 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
     if relative:
         number, unit = relative[1].rsplit(' ', 1)
         factor = {'second': 1, 'minute': 60, 'hour': 3600, 'day': 86400}[unit.rstrip('s')]
+        tens, _, ones = number.replace('-', ' ').partition(' ')
         amount = NUMBERS.get(number)
+        if amount is None and tens in TENS and ones in NUMBERS:
+            amount = TENS[tens] + NUMBERS[ones]
         if amount is None:
             if len(number) > 10:
                 raise ValueError(EXAMPLE)
