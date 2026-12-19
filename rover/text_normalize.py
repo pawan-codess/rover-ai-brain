@@ -108,6 +108,19 @@ def normalize_command(text, name=None):
     return candidate
 
 
+def spoken_text(text):
+    """Drop markdown a model may still send, so the voice does not read symbols aloud."""
+    text = re.sub(r'\[([^\]]+)\]\([^)]*\)', r'\1', text)
+    text = re.sub(r'`+|\*{1,3}(?=\S)|(?<=\S)\*{1,3}|_{2,}', '', text)
+    lines = [
+        re.sub(r'^\s*(?:#{1,6}|[-*•]|\d+[.)])\s+', '', line).strip() for line in text.splitlines()
+    ]
+    lines = [line for line in lines if line]
+    # Separate list items with a pause instead of running them together.
+    ended = [line if line[-1] in '.!?:;,' else line + '.' for line in lines[:-1]]
+    return ' '.join(' '.join(ended + lines[-1:]).split())
+
+
 def validate_reply(value):
     if not isinstance(value, str) or not value.strip():
         raise ValueError('Invalid model response')

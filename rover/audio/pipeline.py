@@ -9,7 +9,7 @@ from typing import Protocol
 from rover.audio.vad import AdaptiveEnergyVAD
 from rover.audio.wake import WAKE_FRAME_BYTES
 from rover.interfaces import Event, GestureDetected, TouchDetected, UserRecognized
-from rover.text_normalize import normalize_command
+from rover.text_normalize import normalize_command, spoken_text
 
 PRE_ROLL_FRAMES = 5
 
@@ -329,6 +329,9 @@ class VoicePipeline:
         def speak_chunk(chunk):
             nonlocal spoke
             self.emit('rover', chunk)
+            chunk = spoken_text(chunk)
+            if not chunk:
+                return
             self.set_state(State.SPEAKING)
             speak_started = self.clock()
             if not spoke:

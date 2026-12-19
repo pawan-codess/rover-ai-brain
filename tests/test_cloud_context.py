@@ -80,3 +80,39 @@ def test_cloud_facts_are_bounded_and_skip_secrets():
         data = prompt_data(ask(brain, 'Tell me about pet 3'))
     keys = [key for key, _ in data['facts']]
     assert len(keys) <= 15 and 'pet 3' in keys and 'wifi password' not in keys
+
+
+def test_markdown_from_a_model_is_not_read_aloud():
+    from rover.text_normalize import spoken_text
+
+    assert spoken_text('**Sure!** Ideas:\n1. Walk\n- Read') == 'Sure! Ideas: Walk. Read'
+    assert spoken_text('See [the guide](https://example.invalid) and `print`') == (
+        'See the guide and print'
+    )
+    assert spoken_text('It is 5 * 3 = 15') == 'It is 5 * 3 = 15'
+    assert spoken_text('***') == ''
+
+
+def test_voice_speaks_clean_text_but_shows_the_original():
+    from types import SimpleNamespace
+
+    from rover.audio.pipeline import State, VoicePipeline
+    from rover.audio.wake import WAKE_FRAME_BYTES
+
+    spoken, shown = [], []
+    brain = SimpleNamespace(respond=lambda text: '**Hi** there\n- one\n- two')
+    pipeline = VoicePipeline(
+        brain,
+        SimpleNamespace(transcribe=lambda pcm: 'hello'),
+        SimpleNamespace(speak=spoken.append),
+        lambda frame: False,
+        vad=lambda frame: frame[0] == 1,
+        silence_frames=1,
+        followup_seconds=0,
+        diagnostics=lambda event, message, **_: shown.append((event, message)),
+    )
+    pipeline.set_state(State.LISTENING)
+    for frame in (b'\1' * WAKE_FRAME_BYTES, b'\0' * WAKE_FRAME_BYTES):
+        pipeline.feed(frame)
+    assert spoken == ['Hi there. one. two']
+    assert ('rover', '**Hi** there\n- one\n- two') in shown
