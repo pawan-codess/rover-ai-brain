@@ -117,7 +117,7 @@ def test_default_reminder_reaches_the_recognized_user_once():
 
 
 def test_unknown_face_still_hears_no_default_reminder():
-    # Unchanged on purpose until the owner decides about unknown faces.
+    # Owner decision (2026-12-19): reminders stay private while the face is unknown.
     clock = [NINE_AM]
     with closing(Memory(':memory:')) as memory:
         brain = Brain(memory, config=CONFIG, clock=lambda: clock[0])

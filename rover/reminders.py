@@ -150,7 +150,7 @@ class Companion:
     def _deliverable_users(self):
         # Reminders saved before anyone was recognized ('default') reach whoever is
         # recognized next. A named user's reminders never reach another named user.
-        # An unknown face (None) hears none: unchanged until the owner decides.
+        # An unknown face (None) hears none, for privacy (owner decision, 2026-12-19).
         return (self.user_id, 'default') if self.user_id is not None else (None, None)
 
     def due(self):

@@ -10,14 +10,14 @@ spoken durations, "set a reminder", list phrasings, everyday "my ... is"
 sentences, and default reminders for a recognized user). Each has a test.
 Local pytest: 229 passed, 10 skipped, 71% coverage; ruff clean; snapshot unchanged.
 5,565 non-test code lines (.py, .ps1, .sh), 3,039 test lines and
-2,176 Markdown words excluding AGENTS.md. Pending pull request, not merged.
+2,168 Markdown words excluding AGENTS.md. Pending pull request, not merged.
 Verified main: `10f675026a01b41ba5e857ed0c577e00577e1175`, Ubuntu and Windows passed.
 The fixes are checked by text tests only, not yet by spoken voice.
 
 ## Queued work
 
-Waiting on the owner: should a named user's reminder be spoken to an unknown
-face? It stays silent for now. Connecting teammate modules waits for a plan.
+Decided: reminders stay silent while an unknown face is present, for privacy.
+Connecting teammate modules waits for a plan.
 
 Owner-only: record consented Hey Rover audio; test endpoint waits with live
 speech; measure on a Raspberry Pi; test with teammate modules.
