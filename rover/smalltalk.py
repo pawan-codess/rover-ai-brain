@@ -10,6 +10,8 @@ PATTERNS = [
     (r'how are you(?: doing)?|what[’\']s up|how[’\']s it going', 'Doing well. How about you?'),
     (r'what can you do(?: for me)?', 'I can remember facts, set reminders, and tell you the time.'),
     (r'thank you|thanks(?: a lot)?', 'You are welcome.'),
+    (r'thanks,? buddy', 'Anytime.'),
+    (r"i'm going to eat", 'Enjoy your meal!'),
     (r'goodbye|bye|see you', 'See you later!'),
     (r'tell me (?:a|another) joke', '{joke}'),
     (r'what is the date|what day is it', 'It is {date}.'),
@@ -26,6 +28,15 @@ JOKES = (
     'Why did the bicycle fall over? It was two-tired.',
     'Why did the mushroom get invited? It was a fungi.',
     'Why did the book join the police? It wanted to go undercover.',
+)
+# Answered on the robot even when a cloud model is available.
+LOCAL_SMALLTALK = (
+    'thank you',
+    'thanks',
+    'thanks buddy',
+    'thanks, buddy',
+    'good morning',
+    "i'm going to eat",
 )
 ORDERS = {'friendly': (0, 2, 3, 4, 5), 'concise': (0, 3, 6, 4, 2), 'playful': (1, 5, 6, 2, 4)}
 # Said when no rule matched and no cloud model answered.

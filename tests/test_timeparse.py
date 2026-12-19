@@ -66,6 +66,7 @@ def test_legacy_and_overdue_daily(tmp_path):
         companion.acknowledge(2)
         companion.acknowledge(2)
         assert companion.due() == []
-        assert '2026-01-05 10:00:00 +0545' in companion.command('list reminders')
+        assert companion.command('list reminders') == '2: stretch, every day at 10:00 am.'
+        assert companion.upcoming()[0]['when'] == '2026-01-05 10:00:00 +0545'
     finally:
         memory.close()

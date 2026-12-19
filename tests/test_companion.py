@@ -18,7 +18,7 @@ def test_reminder(tmp_path):
     c = Companion(m, clock=lambda: now[0])
     assert (
         c.command('remind me in 2 minutes to study')
-        == 'Okay, I’ll remind you to study at 6:03:40 am.'
+        == 'Okay, I’ll remind you to study in 2 minutes.'
     )
     assert not c.due()
     m.db.close()

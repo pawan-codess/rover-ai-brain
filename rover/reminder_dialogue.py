@@ -109,7 +109,7 @@ class ReminderDialogue:
         drafted = self._draft_reminder(text, now)
         if drafted is not None:
             return drafted
-        incomplete = re.fullmatch(r'remind me (to|that) (.{1,200})', text, re.I)
+        incomplete = re.fullmatch(r'remind me (to|that|about) (.{1,200})', text, re.I)
         if (
             incomplete
             and complete is None
@@ -117,7 +117,8 @@ class ReminderDialogue:
                 rf'\bin {DURATION}\b|\b(?:in|at) [0-9+-]|\btomorrow at ', incomplete[2], re.I
             )
         ):
-            label = ('that ' if incomplete[1].lower() == 'that' else '') + incomplete[2]
+            connector = incomplete[1].lower()
+            label = ('' if connector == 'to' else connector + ' ') + incomplete[2]
             self.reminder_context = (label, None, now)
             return 'When should I remind you?'
         if pending and pending[1] is None:
@@ -168,6 +169,7 @@ class ReminderDialogue:
         except ValueError as exc:
             self.reminder_context = (label, None, now)
             return str(exc)
-        answer = self.companion.save_reminder(Reminder(label, due, daily))
+        relative = timing.lower().startswith('in ')
+        answer = self.companion.save_reminder(Reminder(label, due, daily, relative))
         self.reminder_context = (label, self.companion.last_reminder_id, now)
         return answer

@@ -37,8 +37,12 @@ def memory_intent(text):
     if match:
         words = re.findall(r'\w+', match[1].lower())
         return 'save', 'note ' + ' '.join(words[:5])[:35], match[1]
+    if re.fullmatch(
+        r'who am i|do you know (?:my name|who i am)|(?:tell me|say) my name', candidate, re.I
+    ):
+        return 'recall', 'name', None
     match = re.fullmatch(
-        r"(what is|what's|do you remember|forget) my ([\w -]{1,40})", candidate, re.I
+        r"(what is|what's|do you remember|do you know|forget) my ([\w -]{1,40})", candidate, re.I
     )
     if match:
         return (

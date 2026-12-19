@@ -13,7 +13,7 @@ IDENTITY = (
 def identity_reply(command, name):
     if command == 'are you a robot':
         return f'Yes, I’m {name}, a small tabletop companion robot.'
-    if command in ('what is your name', "what's your name", 'what’s your name'):
+    if command == 'what is your name':
         return f'I’m {name}.'
     if command == 'who made you':
         return f'I’m {name}, built by the RoboCompanion project team.'

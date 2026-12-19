@@ -18,9 +18,14 @@ from rover.reminder_dialogue import ReminderDialogue
 from rover.reminders import MOTION_COMMANDS, Companion
 from rover.runtime import TEXT_HELP
 from rover.sensitive import sensitive_reply
-from rover.smalltalk import SmallTalk
+from rover.smalltalk import LOCAL_SMALLTALK, SmallTalk
 from rover.text_normalize import normalize_command, validate_reply
 from rover.timeparse import spoken_time
+
+REMINDER_HINT = (
+    'I didn’t understand that reminder. Try something like: remind me to drink water '
+    'in 15 minutes, or: list reminders.'
+)
 
 
 def _spelled_value(text: str) -> str | None:
@@ -99,7 +104,7 @@ class Brain:
             self.pending_fact = None
             self.reminder_dialogue.reset()
             return safety
-        command = normalize_command(text).lower()
+        command = normalize_command(text, self.name).lower()
         privacy = self._privacy_answer(command, deletion)
         if privacy is not None:
             self.pending_fact = None
@@ -111,8 +116,8 @@ class Brain:
             rows = self.memory.recent_conversation(self.user_id, min(3, self.config.history_turns))
             return (
                 '\n'.join(
-                    f'{self.config.format_time(timestamp)} '
-                    f'{"You" if role == "user" else self.name}: {value[:180]}'
+                    f'{spoken_time(self.config.local_time(timestamp).replace(second=0))}, '
+                    f'{"you" if role == "user" else self.name}: {value[:180]}'
                     for timestamp, role, value in rows
                 )
                 or 'No stored conversation.'
@@ -215,12 +220,10 @@ class Brain:
     def _answer(self, text, speak=None):
         if len(text) > 2000:
             return 'Please shorten your request.'
-        normalized = normalize_command(text)
-        if normalized.lower().startswith('can you remind me '):
-            normalized = normalized[8:]
-        lower = normalized.lower()
         if not text:
             return 'I did not catch that.'
+        normalized = normalize_command(text, self.name)
+        lower = normalized.lower()
         if lower == 'help':
             return TEXT_HELP
         if lower in ('end conversation', 'goodbye', 'bye', 'see you', 'stop moving'):
@@ -229,24 +232,17 @@ class Brain:
                 return 'See you later!'
         if lower in MOTION_COMMANDS:
             return self._companion_answer(normalized, lower)
-        if lower in ('thanks buddy', 'thanks, buddy'):
-            return 'Anytime.'
-        if lower.replace('’', "'") == "i'm going to eat":
-            return 'Enjoy your meal!'
-        if lower in ('thank you', 'thanks', 'good morning'):
-            return self._offline(text, [])
-        if lower in (
-            'are you a robot',
-            'who made you',
-            'what is your name',
-            "what's your name",
-            'what’s your name',
-        ):
-            return identity_reply(lower, self.name)
+        if lower in LOCAL_SMALLTALK:
+            return self._offline(normalized, [])
+        identity = identity_reply(lower, self.name)
+        if identity:
+            return identity
         followup = self.reminder_dialogue.followup(normalized)
         if followup is not None:
             return followup
         memory_answer = self._memory_answer(text, lower, voice=speak is not None)
+        if memory_answer is None and normalized != text:
+            memory_answer = self._memory_answer(normalized, lower, voice=speak is not None)
         if memory_answer is not None:
             return memory_answer
         command = self._companion_answer(normalized, lower)
@@ -291,9 +287,7 @@ class Brain:
             if self.companion.last_reminder_id is not None:
                 self.reminder_dialogue.remember_saved(normalized)
             return command
-        if lower in ('who are you', 'what are you'):
-            return identity_reply(lower, self.name)
-        if lower in ('time', 'what time is it', 'what time is it?'):
+        if lower == 'time':
             when = self.config.local_time(self.clock()).replace(second=0)
             return f'It is {spoken_time(when)}.'
         return None
@@ -302,6 +296,8 @@ class Brain:
         facts = relevant_facts(self.memory.db, text, 10, self.user_id)
         if facts and not self.provider:
             return self._describe_facts(facts)
+        if not self.provider and re.search(r'^remind me\b|\b(?:reminders?|alarm)\b', text, re.I):
+            return REMINDER_HINT
         if self.provider:
             history = self._provider_history(text)
             self._prepare_provider(text)
@@ -392,7 +388,7 @@ class Brain:
             return self._describe_facts(facts)
         name = self.memory.recall('name', self.user_id) if self.user_id else None
         return self.smalltalk.reply(
-            normalize_command(text).lower(),
+            normalize_command(text, self.name).lower(),
             self.personality,
             self.name,
             name,

@@ -47,8 +47,11 @@ def test_figures_of_speech_are_not_crises(brain, text):
         ('Every day at 8 a.m. remind me to stretch', 'remind you to stretch every day at 8:00 am'),
         ('Set an alarm for 6 a.m.', 'remind you to check your alarm at 6:00 am tomorrow'),
         ('Set a reminder to study at 7 pm', 'remind you to study at 7:00 pm'),
-        ('Remind me to drink water in fifteen minutes', 'remind you to drink water at 9:15 am'),
-        ('Remind me to drink water in forty-five minutes', 'remind you to drink water at 9:45 am'),
+        ('Remind me to drink water in fifteen minutes', 'remind you to drink water in 15 minutes'),
+        (
+            'Remind me to drink water in forty-five minutes',
+            'remind you to drink water in 45 minutes',
+        ),
     ],
 )
 def test_reminder_phrasings_are_saved(brain, text, expected):
@@ -64,7 +67,7 @@ def test_reminder_with_only_a_time_asks_for_the_task(brain):
 @pytest.mark.parametrize('text', ['What are my reminders?', 'List my reminders'])
 def test_reminder_list_phrasings(brain, text):
     brain.respond('Remind me to eat at 6 pm')
-    assert brain.respond(text).startswith('1: eat (')
+    assert brain.respond(text) == '1: eat, at 6:00 pm.'
 
 
 @pytest.mark.parametrize(

@@ -137,6 +137,7 @@ class Reminder:
     label: str
     due: float
     daily: bool
+    relative: bool = False  # said as a duration ("in 10 minutes"), so confirm it that way
 
 
 def parse_time(value: str, now: datetime) -> tuple[float, bool]:
@@ -187,24 +188,29 @@ def parse_reminder(text: str, now: datetime) -> Reminder | None:
             timing = 'at ' + timing
         label = 'wake up' if alarm[1].lower() == 'wake me up' else 'check your alarm'
     else:
-        if not re.search(r'\bremind me\b', text, re.I):
+        # "You remind me of my brother" and "Remind me what we said" are conversation.
+        if not re.match(
+            rf'(?:{TIMING} )?remind me\b(?! (?:of|what|how|why|who|where|when|which)\b)', text, re.I
+        ):
             return None
         before = re.fullmatch(
-            rf'({TIMING}) remind me (to|that) (.+)|remind me ({TIMING}) (to|that) (.+)', text, re.I
+            rf'({TIMING}) remind me (to|that|about) (.+)|remind me ({TIMING}) (to|that|about) (.+)',
+            text,
+            re.I,
         )
-        after = re.fullmatch(rf'remind me (to|that) (.+?) ({TIMING})', text, re.I)
+        after = re.fullmatch(rf'remind me (to|that|about) (.+?) ({TIMING})', text, re.I)
         if before:
             timing, connector, label = before.groups()[:3] if before[1] else before.groups()[3:]
         elif after:
             connector, label, timing = after.groups()
         else:
             raise ValueError(EXAMPLE)
-        if connector.lower() == 'that':
-            label = 'that ' + label
+        if connector.lower() != 'to':
+            label = f'{connector.lower()} {label}'
     if not 1 <= len(label) <= 200:
         raise ValueError('Choose a reminder description of 1 to 200 characters.')
     try:
         due, daily = parse_time(timing, now)
     except AmbiguousTime as exc:
         raise AmbiguousTime(exc.timing, label) from exc
-    return Reminder(label, due, daily)
+    return Reminder(label, due, daily, timing.lower().startswith('in '))

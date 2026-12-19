@@ -40,7 +40,7 @@ def test_ambiguous_hour_requires_reply(brain, request_text, answer, expected):
 def test_alarm_and_reminder_word_followup(brain):
     assert '8:00 pm' in brain.respond('Set an alarm for 8 pm.')
     assert brain.respond('Remind me to stretch.') == 'When should I remind you?'
-    assert '5:55 am' in brain.respond('Make it ten minutes.')
+    assert 'in 10 minutes' in brain.respond('Make it ten minutes.')
 
 
 @pytest.mark.parametrize('preset', ['friendly', 'concise', 'playful'])

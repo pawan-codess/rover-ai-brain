@@ -16,7 +16,7 @@ def test_nepal_date_boundary():
         brain = Brain(memory, config=config, clock=utc.timestamp)
         assert brain.respond('time') == 'It is 12:05 am.'
         brain.respond('Remind me in 1 minute to study')
-        assert '2026-01-02 00:06:00 +0545' in brain.respond('List reminders')
+        assert brain.respond('List reminders') == '1: study, at 12:06 am.'
     finally:
         memory.close()
 
