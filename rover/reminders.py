@@ -147,30 +147,37 @@ class Companion:
             )
         return None
 
+    def _deliverable_users(self):
+        # Reminders saved before anyone was recognized ('default') reach whoever is
+        # recognized next. A named user's reminders never reach another named user.
+        # An unknown face (None) hears none: unchanged until the owner decides.
+        return (self.user_id, 'default') if self.user_id is not None else (None, None)
+
     def due(self):
         return self.memory.db.execute(
-            'SELECT id,label FROM reminders WHERE user_id=? AND due<=? ORDER BY due,id',
-            (self.user_id, self.clock()),
+            'SELECT id,label FROM reminders WHERE user_id IN (?,?) AND due<=? ORDER BY due,id',
+            (*self._deliverable_users(), self.clock()),
         ).fetchall()
 
     def acknowledge(self, reminder_id):
         now = self.clock()
         with self.memory.db:
             row = self.memory.db.execute(
-                'SELECT due,repeat FROM reminders WHERE id=? AND user_id=? AND due<=?',
-                (reminder_id, self.user_id, now),
+                'SELECT due,repeat,user_id FROM reminders WHERE id=? AND user_id IN (?,?) '
+                'AND due<=?',
+                (reminder_id, *self._deliverable_users(), now),
             ).fetchone()
             if row is None:
                 return
-            due, repeat = row
+            due, repeat, owner = row
             if repeat == 'daily':
                 next_due = due + (math.floor((now - due) / 86400) + 1) * 86400
                 self.memory.db.execute(
                     'UPDATE reminders SET due=? WHERE id=? AND user_id=? AND due=?',
-                    (next_due, reminder_id, self.user_id, due),
+                    (next_due, reminder_id, owner, due),
                 )
             else:
                 self.memory.db.execute(
                     'DELETE FROM reminders WHERE id=? AND user_id=? AND due=?',
-                    (reminder_id, self.user_id, due),
+                    (reminder_id, owner, due),
                 )
