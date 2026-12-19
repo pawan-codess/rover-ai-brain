@@ -10,6 +10,7 @@ def normalize_command(text):
     candidate = re.sub(r'^please\s+', '', candidate, flags=re.I)
     candidate = re.sub(r'\s+please[.!?]*$', '', candidate, flags=re.I)
     candidate = candidate.rstrip('.!?').strip()
+    candidate = re.sub(r'^set a reminder(?= (?:to|that) |$)', 'remind me', candidate, flags=re.I)
     aliases = {
         'what is the time': 'time',
         'tell me the time': 'time',
