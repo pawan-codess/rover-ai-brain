@@ -5,19 +5,19 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
-2026-11-25. Added phrase-aligned candidate training and matched WAV calibration
-to the live frame stream. The legacy training window selection remains available.
-Local pytest: 187 passed, 10 skipped, 70% coverage. 5,659 non-test code lines,
-2,912 test lines and 2,142 Markdown words excluding AGENTS.md.
-Last verified main merge when written: `5d311347ca1843ecb627d1d5bc93aca38a6ce0d0`.
-Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the latest merge.
-Generated calibration fixtures had 2/2 legacy misses and 0/2 aligned misses,
-with zero false wakes for either. Windows calibration and real wake accuracy
-remain unverified on this version.
+2026-12-19. Fixed nine phrase and reminder bugs (crisis wording, "p.m.",
+spoken durations, "set a reminder", list phrasings, everyday "my ... is"
+sentences, and default reminders for a recognized user). Each has a test.
+Local pytest: 229 passed, 10 skipped, 71% coverage; ruff clean; snapshot unchanged.
+5,565 non-test code lines (.py, .ps1, .sh), 3,039 test lines and
+2,176 Markdown words excluding AGENTS.md. Pending pull request, not merged.
+Verified main: `10f675026a01b41ba5e857ed0c577e00577e1175`, Ubuntu and Windows passed.
+The fixes are checked by text tests only, not yet by spoken voice.
 
 ## Queued work
 
-Engineering items 1–11 are complete. No further engineering work is queued.
+Waiting on the owner: should a named user's reminder be spoken to an unknown
+face? It stays silent for now. Connecting teammate modules waits for a plan.
 
 Owner-only: record consented Hey Rover audio; test endpoint waits with live
 speech; measure on a Raspberry Pi; test with teammate modules.
