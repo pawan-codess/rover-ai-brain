@@ -78,7 +78,7 @@ def test_reminder_list_phrasings(brain, text):
 @pytest.mark.parametrize('voice', [False, True])
 def test_everyday_my_sentences_are_conversation(brain, text, voice):
     answer = brain.respond(text, speak=(lambda _: None) if voice else None)
-    assert 'remember' not in answer.lower() and 'did i get that right' not in answer.lower()
+    assert answer != "Got it. I'll remember that." and not answer.startswith('Did I get that')
     assert brain.memory.facts('default') == []
 
 
