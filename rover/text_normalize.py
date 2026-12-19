@@ -16,6 +16,8 @@ def normalize_command(text):
         'tell me the time': 'time',
         'show my reminders': 'list reminders',
         'show reminders': 'list reminders',
+        'list my reminders': 'list reminders',
+        'what are my reminders': 'list reminders',
         'turn your head left': 'look left',
         'turn your head right': 'look right',
         'stop': 'stop moving',
