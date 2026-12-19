@@ -33,6 +33,15 @@ class ReminderDialogue:
         if re.fullmatch(r'(?:can you )?remind me(?: of something)?', lower):
             self.reminder_draft = (None, None, now)
             return 'Sure, what should I remind you about?'
+        timed = re.fullmatch(r'set a reminder (?:for|at) (.{1,60})', lower)
+        if timed:
+            timing = timed[1]
+            if re.fullmatch(DURATION, timing):
+                timing = 'in ' + timing
+            elif not timing.startswith(('at ', 'in ', 'tomorrow ', 'every day ')):
+                timing = 'at ' + timing
+            self.reminder_draft = (None, None, now)
+            return self._draft_time(None, timing, now)
         if not draft:
             return None
         if lower in ('time', 'what time is it', 'who are you', 'what are you', 'list reminders'):
