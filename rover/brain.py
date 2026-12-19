@@ -304,7 +304,7 @@ class Brain:
             return self._describe_facts(facts)
         if self.provider:
             history = self._provider_history(text)
-            self._prepare_provider(facts)
+            self._prepare_provider(text)
             try:
                 if speak is not None:
                     streamed = self._stream_reply(history, speak)
@@ -346,14 +346,28 @@ class Brain:
         recent = self.history[-keep:] if keep else []
         return [(role, value[:600]) for role, value in recent] + [('user', text)]
 
-    def _prepare_provider(self, facts):
+    def _cloud_facts(self, text, limit=15):
+        """The user's name, facts related to this turn, then recent facts."""
+        if self.user_id is None:
+            return []
+        name = self.memory.recall('name', self.user_id)
+        chosen = dict([('name', name)] if name else [])
+        for key, value in relevant_facts(self.memory.db, text, 5, self.user_id) + (
+            self.memory.facts(self.user_id)
+        ):
+            chosen.setdefault(key, value)
+        return [(k, v) for k, v in chosen.items() if safe_fact(k, v)][:limit]
+
+    def _prepare_provider(self, text):
         if isinstance(self.provider, (Gemini, ChatCloud, FallbackProvider)):
+            now = self.clock()
             self.provider.prompt = system_prompt(
                 self.name,
                 self.personality,
-                self.config.format_time(self.clock()),
-                [(k, v) for k, v in facts if safe_fact(k, v)],
+                f'{self.config.local_time(now):%A}, {self.config.format_time(now)}',
+                self._cloud_facts(text),
                 self.memory.recall('_style') or '',
+                self.companion.upcoming(),
             )
 
     @property

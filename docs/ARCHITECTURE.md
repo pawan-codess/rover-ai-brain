@@ -1,6 +1,6 @@
 # Architecture and integration
 
-Run deterministic intents first, then opt-in Groq and Gemini in either order, then offline rules. Providers cool down independently. The first cloud phrase has a 4.8-second default budget. Stream reading overlaps playback and preserves spoken text on interruption. Cloud providers receive recent messages and relevant facts and may consume quota. Keep the browser-speech demo on loopback. It checks Host and a request token.
+Run deterministic intents first, then opt-in Groq and Gemini in either order, then offline rules. Providers cool down independently. The first cloud phrase has a 4.8-second default budget. Stream reading overlaps playback and preserves spoken text on interruption. Cloud providers receive recent messages, the user’s name, saved facts and next reminders, and may consume quota. The prompt says replies are spoken and the cloud cannot save or move anything. Keep the browser-speech demo on loopback. It checks Host and a request token.
 
 Voice defaults are Whisper tiny.en CPU INT8, Piper Ryan medium and adaptive VAD. Initial speech wait is 3 s and endpoint wait 800 ms. Empty transcripts get one retry. The mic pauses during playback, then follow-up begins. Renaming Rover leaves the wake model in place.
 

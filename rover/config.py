@@ -9,7 +9,7 @@ from datetime import datetime, timedelta, timezone
 class Config:
     utc_offset_minutes: int = 345
     db_path: str = 'rover.db'
-    history_turns: int = 6
+    history_turns: int = 10
     history_retention: int = 100
     followup_seconds: float = 8
     cloud_timeout: float = 4.8
@@ -31,7 +31,7 @@ class Config:
     def from_env(cls):
         try:
             offset = int(os.getenv('ROVER_UTC_OFFSET_MINUTES', '345'))
-            turns = int(os.getenv('ROVER_HISTORY_TURNS', '6'))
+            turns = int(os.getenv('ROVER_HISTORY_TURNS', '10'))
             retention = int(os.getenv('ROVER_HISTORY_RETENTION', '100'))
             followup = float(os.getenv('ROVER_FOLLOWUP_SECONDS', '8'))
             cloud_timeout = float(os.getenv('ROVER_CLOUD_TIMEOUT', '4.8'))

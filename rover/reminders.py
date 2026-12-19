@@ -147,6 +147,17 @@ class Companion:
             )
         return None
 
+    def upcoming(self, limit=5):
+        """The current user's next reminders, for the cloud model's context."""
+        rows = self.memory.db.execute(
+            'SELECT label,due,repeat FROM reminders WHERE user_id=? ORDER BY due,id LIMIT ?',
+            (self.user_id, limit),
+        )
+        return [
+            {'task': label, 'when': self.config.format_time(due), 'daily': repeat == 'daily'}
+            for label, due, repeat in rows
+        ]
+
     def _deliverable_users(self):
         # Reminders saved before anyone was recognized ('default') reach whoever is
         # recognized next. A named user's reminders never reach another named user.

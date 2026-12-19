@@ -245,7 +245,7 @@ def test_simulated_1000_turn_soak(tmp_path):
             f'after checkpoint ({disk_hot - disk_before} bytes before checkpoint)'
         )
         assert len(memory.conversation('default', 1000)) == 200
-        assert len(pipeline.brain.history) == 12
+        assert len(pipeline.brain.history) == 2 * pipeline.brain.config.history_turns
         assert current - before < 512_000
         assert disk_after - disk_before < 128_000
     finally:
