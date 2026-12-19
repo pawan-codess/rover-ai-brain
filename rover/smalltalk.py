@@ -28,18 +28,21 @@ JOKES = (
     'Why did the book join the police? It wanted to go undercover.',
 )
 ORDERS = {'friendly': (0, 2, 3, 4, 5), 'concise': (0, 3, 6, 4, 2), 'playful': (1, 5, 6, 2, 4)}
-LIMITS = {
-    'friendly': 'I can set reminders, remember things for you, or tell you the time.',
-    'playful': 'I can keep track of reminders, remember things for you, or tell a joke.',
-    'concise': 'I can help with reminders, saved facts, and the time.',
-}
+# Said when no rule matched and no cloud model answered.
+OFFLINE_REPLY = (
+    'I’m offline, so I can only help with reminders, saved facts, and the time. '
+    'Turn on the cloud connection for a full conversation.'
+)
+UNREACHABLE_REPLY = (
+    'I can’t reach the cloud right now, so I can only help with reminders, '
+    'saved facts, and the time.'
+)
 
 
 class SmallTalk:
     def __init__(self):
         self.indices = dict.fromkeys(ORDERS, 0)
         self.last_joke = None
-        self.unavailable_count = 0
 
     def joke(self, personality: str) -> str:
         order = ORDERS[personality]
@@ -54,7 +57,6 @@ class SmallTalk:
         for pattern, template in PATTERNS:
             match = re.fullmatch(pattern, text)
             if match:
-                self.unavailable_count = 0
                 if template == '{joke}':
                     return self.joke(personality)
                 return template.format(
@@ -64,13 +66,4 @@ class SmallTalk:
                     suffix=f', {personal_name}' if personal_name else '',
                     date=today.strftime('%A, %B ') + str(today.day) + today.strftime(', %Y'),
                 )
-        if unavailable:
-            replies = (
-                'I couldn’t get an answer to that right now.',
-                'I’m stuck on that one.',
-                'I don’t have a reliable answer for you.',
-            )
-            reply = replies[self.unavailable_count % len(replies)]
-            self.unavailable_count += 1
-            return reply
-        return LIMITS[personality]
+        return UNREACHABLE_REPLY if unavailable else OFFLINE_REPLY
