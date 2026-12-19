@@ -3,10 +3,10 @@
 import re
 
 from rover.timeparse import (
-    CLOCK_TIME,
     DURATION,
     AmbiguousTime,
     Reminder,
+    as_timing,
     parse_reminder,
     parse_time,
 )
@@ -35,13 +35,8 @@ class ReminderDialogue:
             return 'Sure, what should I remind you about?'
         timed = re.fullmatch(r'set a reminder (?:for|at) (.{1,60})', lower)
         if timed:
-            timing = timed[1]
-            if re.fullmatch(DURATION, timing):
-                timing = 'in ' + timing
-            elif not timing.startswith(('at ', 'in ', 'tomorrow ', 'every day ')):
-                timing = 'at ' + timing
             self.reminder_draft = (None, None, now)
-            return self._draft_time(None, timing, now)
+            return self._draft_time(None, as_timing(timed[1]) or 'at ' + timed[1], now)
         if not draft:
             return None
         if lower in ('time', 'what time is it', 'who are you', 'what are you', 'list reminders'):
@@ -53,13 +48,10 @@ class ReminderDialogue:
             self.ambiguous_time = None
             return 'Okay, I dropped that reminder.'
         label, timing, _ = draft
-        candidate = re.sub(r'^(?:actually[, ]+|make it |change it to )', '', text, flags=re.I)
-        if re.fullmatch(DURATION, candidate, re.I):
-            candidate = 'in ' + candidate
-        elif re.fullmatch(CLOCK_TIME, candidate, re.I):
-            candidate = 'at ' + candidate
-        if candidate.lower().startswith(('at ', 'in ', 'tomorrow ', 'every day ')):
-            return self._draft_time(label, candidate, now)
+        candidate = re.sub(r'^actually[, ]+', '', text, flags=re.I)
+        when = as_timing(candidate)
+        if when:
+            return self._draft_time(label, when, now)
         corrected = re.fullmatch(r'change the task to (.{1,200})', text, re.I)
         if corrected:
             self.reminder_draft = (corrected[1], timing, now)
@@ -147,14 +139,8 @@ class ReminderDialogue:
         return None
 
     def _schedule_followup(self, label: str, text: str, now: float) -> str | None:
-        timing = re.sub(r'^make it ', '', text, flags=re.I)
-        if re.fullmatch(DURATION, timing, re.I):
-            timing = 'in ' + timing
-        elif re.fullmatch(CLOCK_TIME, timing, re.I):
-            timing = 'at ' + timing
-        if timing.lower().startswith(('in ', 'at ', 'tomorrow ', 'every day ')):
-            return self._save_followup(label, timing, now)
-        return None
+        timing = as_timing(text)
+        return self._save_followup(label, timing, now) if timing else None
 
     def _clarify_hour(self, text: str, now: float) -> str | None:
         ambiguity, self.ambiguous_time = self.ambiguous_time, None

@@ -2,11 +2,11 @@
 
 import re
 
-from rover.timeparse import normalize_meridiem
+from rover.timeparse import normalize_time_words
 
 
 def normalize_command(text):
-    candidate = re.sub(r'\s+', ' ', normalize_meridiem(text).strip())
+    candidate = re.sub(r'\s+', ' ', normalize_time_words(text).strip())
     candidate = re.sub(r'^please\s+', '', candidate, flags=re.I)
     candidate = re.sub(r'\s+please[.!?]*$', '', candidate, flags=re.I)
     candidate = candidate.rstrip('.!?').strip()

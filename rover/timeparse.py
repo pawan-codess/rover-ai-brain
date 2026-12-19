@@ -20,40 +20,99 @@ COMPOUND = rf'(?:{"|".join(TENS)})[- ](?:one|two|three|four|five|six|seven|eight
 DURATION = rf'(?:[+-]?\d+|{COMPOUND}|{"|".join(NUMBERS)}) (?:seconds?|minutes?|hours?|days?)'
 CLOCK_TIME = r'\d{1,2}(?::\d{2})?(?: ?[ap]m)?'
 WORD_CLOCK = r'(?:one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)'
-DAY_PART = r'(?: in the (?:morning|afternoon|evening)| at night)'
+DAY_PARTS = {
+    ' in the morning': ' am',
+    ' this morning': ' am',
+    ' in the afternoon': ' pm',
+    ' this afternoon': ' pm',
+    ' in the evening': ' pm',
+    ' this evening': ' pm',
+    ' tonight': ' pm',
+    ' at night': ' pm',
+}
+DAY_PART = rf'(?:{"|".join(DAY_PARTS)})'
 SPOKEN_CLOCK = rf"(?:{WORD_CLOCK}|\d{{1,2}})(?: o['’]clock)?(?: ?[ap]m|{DAY_PART})?"
 TIMING = (
     rf'(?:in {DURATION}|(?:every day |tomorrow )?at (?:{CLOCK_TIME}{DAY_PART}?|{SPOKEN_CLOCK}))'
 )
+_NUMBER = rf'(?:\d+|{COMPOUND}|{"|".join(k for k in NUMBERS if " " not in k and len(k) > 2)})'
+_HOUR = rf'(?:{WORD_CLOCK}|\d{{1,2}})'
+_UNITS = {'sec': 'seconds', 'min': 'minutes', 'hr': 'hours'}
 
 
-def normalize_meridiem(text: str) -> str:
-    """Write "a.m." and "p.m." (as speech recognition often does) as "am" and "pm"."""
-    return re.sub(
+def _hour(word: str) -> int:
+    return NUMBERS.get(word.lower()) or int(word)
+
+
+def normalize_time_words(text: str) -> str:
+    """Rewrite the ways people say times into the forms the parser reads.
+
+    "5 p.m." -> "5 pm", "15 mins" -> "15 minutes", "after 15 minutes" and
+    "15 minutes from now" -> "in 15 minutes", "half past seven" -> "7:30",
+    "quarter to eight" -> "7:45", "at 7.30" -> "at 7:30", and
+    "at 5 pm tomorrow" -> "tomorrow at 5 pm".
+    """
+    flags = re.I
+    text = re.sub(
         rf"(\d|\b{WORD_CLOCK}|o['’]clock)( ?)([ap])\. ?m\b\.?",
         lambda m: f'{m[1]}{m[2]}{m[3].lower()}m',
         text,
-        flags=re.I,
+        flags=flags,
+    )
+    text = re.sub(
+        rf'\b({_NUMBER}) ?(sec|min|hr)s?\b',
+        lambda m: f'{m[1]} {_UNITS[m[2].lower()]}',
+        text,
+        flags=flags,
+    )
+    text = re.sub(r'\b(\d+)(seconds?|minutes?|hours?)\b', r'\1 \2', text, flags=flags)
+    text = re.sub(rf'\b(?:in |after )?({DURATION}) from now\b', r'in \1', text, flags=flags)
+    text = re.sub(rf'\bafter ({DURATION})\b', r'in \1', text, flags=flags)
+    text = re.sub(
+        rf'\b(half|quarter) past ({_HOUR})\b',
+        lambda m: f'{_hour(m[2])}:{"30" if m[1].lower() == "half" else "15"}',
+        text,
+        flags=flags,
+    )
+    text = re.sub(
+        rf'\bquarter to ({_HOUR})\b',
+        lambda m: f'{(_hour(m[1]) - 2) % 12 + 1}:45',
+        text,
+        flags=flags,
+    )
+    text = re.sub(r'\bat (\d{1,2})\.(\d{2})\b', r'at \1:\2', text, flags=flags)
+    return re.sub(
+        rf"\bat ({_HOUR}(?::\d{{2}})?(?: o['’]clock)?(?: ?[ap]m)?) tomorrow\b",
+        r'tomorrow at \1',
+        text,
+        flags=flags,
     )
 
 
 def normalize_spoken_time(text: str) -> str:
     def clock(match):
-        prefix, hour, suffix = match.groups()
+        prefix, hour, minutes, suffix = match.groups()
         number = NUMBERS.get(hour, hour)
-        period = {
-            ' in the morning': ' am',
-            ' in the afternoon': ' pm',
-            ' in the evening': ' pm',
-            ' at night': ' pm',
-        }.get(suffix, suffix or '')
-        return f'{prefix}{number}{period}'
+        period = DAY_PARTS.get(suffix, suffix or '')
+        return f'{prefix}{number}{minutes or ""}{period}'
 
     return re.sub(
-        rf"(^at | at |^)(?:({WORD_CLOCK}|\d{{1,2}}))(?: o['’]clock)?( ?[ap]m|{DAY_PART})?$",
+        rf"(^at | at |^)({WORD_CLOCK}|\d{{1,2}})(:\d{{2}})?(?: o['’]clock)?( ?[ap]m|{DAY_PART})?$",
         clock,
         text,
     )
+
+
+def as_timing(text: str) -> str | None:
+    """Turn a bare follow-up answer such as "Seven" or "10 minutes" into a timing."""
+    text = re.sub(r'^(?:for|make it|change it to)\s+', '', text.strip(), flags=re.I)
+    if re.fullmatch(DURATION, text, re.I):
+        return 'in ' + text
+    if re.fullmatch(rf'(?:{CLOCK_TIME}{DAY_PART}?|{SPOKEN_CLOCK})', text, re.I):
+        return 'at ' + text
+    if text.lower().startswith(('at ', 'in ', 'tomorrow ', 'every day ')):
+        return text
+    return None
 
 
 EXAMPLE = 'Choose a time such as in 10 minutes, at 5 pm, or tomorrow at 9 am.'
@@ -81,7 +140,7 @@ class Reminder:
 
 
 def parse_time(value: str, now: datetime) -> tuple[float, bool]:
-    text = normalize_spoken_time(normalize_meridiem(value.lower()))
+    text = normalize_spoken_time(normalize_time_words(value.lower()))
     daily = text.startswith('every day ')
     tomorrow = text.startswith('tomorrow ')
     relative = re.fullmatch(rf'in ({DURATION})', text)
@@ -120,7 +179,7 @@ def parse_time(value: str, now: datetime) -> tuple[float, bool]:
 
 
 def parse_reminder(text: str, now: datetime) -> Reminder | None:
-    text = normalize_meridiem(text).strip().rstrip('.!?')
+    text = normalize_time_words(text).strip().rstrip('.!?')
     alarm = re.fullmatch(r'(set an alarm for|wake me up) (.+)', text, re.I)
     if alarm:
         timing = alarm[2]
