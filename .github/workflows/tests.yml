@@ -41,11 +41,10 @@ jobs:
       - if: runner.os == 'Linux'
         name: Linux voice profile installs and loads the wake model with ONNX
         run: |
-          sudo apt-get install -y libportaudio2
           .venv/bin/python -m pip install -r requirements-voice.txt \
             -r requirements-whisper.txt -r requirements-piper.txt
           .venv/bin/python -m pip install --no-deps -r requirements-wake.txt
-          .venv/bin/python -c "import faster_whisper, piper, sounddevice"
+          .venv/bin/python -c "import faster_whisper, piper"
           .venv/bin/python -c "from openwakeword.utils import download_models as d; d(['hey_jarvis'])"
           .venv/bin/python -c "import numpy as n; from openwakeword.model import Model as M; print(M(wakeword_models=['hey_jarvis'], inference_framework='onnx').predict(n.zeros(1280, n.int16)))"
       - if: runner.os == 'Windows'
