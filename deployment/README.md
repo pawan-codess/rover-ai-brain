@@ -1,10 +1,14 @@
 # Raspberry Pi 4 deployment
 
-Use Raspberry Pi OS 64-bit (ARM64) and Python 3.11. From the repository root:
+Flash **Raspberry Pi OS Lite (64-bit)**, current release, with Wi-Fi and SSH
+enabled in Imager. Lite saves memory; 64-bit is required. Without a microSD card,
+most Pi 4 boards boot from a USB drive. Teammates share this OS, each module with
+its own folder, virtual environment and service. Its Python 3.13 works. From the
+repository root:
 
 ```bash
-sudo apt-get install python3.11-venv libportaudio2 espeak
-python3.11 install.py
+sudo apt-get install python3-venv libportaudio2 espeak
+python3 install.py
 ./rover-voice.sh --setup --test-jarvis
 .venv/bin/python -m pip install -r requirements-groq.txt
 ./rover-voice.sh --inspect
@@ -28,7 +32,7 @@ sudo install -d -o rover -g rover /opt/rover
 sudo cp -a . /opt/rover/
 sudo chown -R rover:rover /opt/rover
 cd /opt/rover
-sudo -u rover -H python3.11 install.py
+sudo -u rover -H python3 install.py
 sudo -u rover -H .venv/bin/python -m tools.voice_launcher --setup --test-jarvis
 sudo -u rover -H .venv/bin/python -m pip install -r requirements-groq.txt
 sudo test -f /etc/rover.env || sudo install -o root -g root -m 600 /dev/null /etc/rover.env
