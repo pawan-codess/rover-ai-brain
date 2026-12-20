@@ -76,3 +76,15 @@ def test_diagnostics_help_forwards_arguments(capsys):
         diagnostics(['check-models', '--help'])
     assert exc.value.code == 0
     assert '--wake-wav' in capsys.readouterr().out
+
+
+def test_setup_installs_wake_package_without_its_tflite_dependency(launcher, monkeypatch, tmp_path):
+    results = iter((0, 1))
+    monkeypatch.setattr(
+        voice_launcher, '_run', lambda *args, env=None: launcher.append(args) or next(results)
+    )
+    args = voice_launcher._parser().parse_args(['--setup', '--test-jarvis'])
+    assert voice_launcher._prepare(args, tmp_path) == 1
+    voice, wake = launcher
+    assert 'requirements-voice.txt' in voice
+    assert wake == ('-m', 'pip', 'install', '--no-deps', '-r', 'requirements-wake.txt')

@@ -69,6 +69,9 @@ def _prepare(args, model_root):
         )
         if status:
             return status
+        status = _run('-m', 'pip', 'install', '--no-deps', '-r', 'requirements-wake.txt')
+        if status:
+            return status
         from faster_whisper.utils import download_model
         from openwakeword.utils import download_models
 
