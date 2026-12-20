@@ -32,7 +32,7 @@ python sim_demo.py
 python demo.py
 ```
 
-Use Python 3.11 and the virtual environment. The browser demo opens at
+Use Python 3.11 or newer and the virtual environment. The browser demo opens at
 `http://127.0.0.1:8765`.
 
 - [Testing](docs/TESTING.md) · [Architecture](docs/ARCHITECTURE.md)

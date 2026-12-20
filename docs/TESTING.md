@@ -1,6 +1,6 @@
 # Test and measurement procedures
 
-Use Python 3.11. Install PortAudio and eSpeak for local audio tests. Desktop
+Use Python 3.11 or newer. Install PortAudio and eSpeak for local audio tests. Desktop
 Silero requires PyTorch even for ONNX. Keep private WAVs and weights outside Git.
 
 ```sh

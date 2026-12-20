@@ -7,13 +7,17 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest]
+        include:
+          - os: ubuntu-latest
+            python: '3.13' # Raspberry Pi OS (Trixie) ships Python 3.13.
+          - os: windows-latest
+            python: '3.11'
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: '3.11'
+          python-version: ${{ matrix.python }}
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y espeak
       - run: python -m pip install pytest pytest-cov ruff -r requirements-groq.txt
@@ -34,6 +38,15 @@ jobs:
           status=0
           ./rover-voice.sh --endpoint-ms 801 || status=$?
           test "$status" -eq 2
+      - if: runner.os == 'Linux'
+        name: Linux voice profile installs and loads the wake model with ONNX
+        run: |
+          .venv/bin/python -m pip install -r requirements-voice.txt \
+            -r requirements-whisper.txt -r requirements-piper.txt
+          .venv/bin/python -m pip install --no-deps -r requirements-wake.txt
+          .venv/bin/python -c "import faster_whisper, piper"
+          .venv/bin/python -c "from openwakeword.utils import download_models as d; d(['hey_jarvis'])"
+          .venv/bin/python -c "import numpy as n; from openwakeword.model import Model as M; print(M(wakeword_models=['hey_jarvis'], inference_framework='onnx').predict(n.zeros(1280, n.int16)))"
       - if: runner.os == 'Windows'
         name: Windows voice profile and PowerShell launcher
         shell: powershell
@@ -42,6 +55,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\.venv\Scripts\python.exe -m pip install -r requirements-voice.txt `
             -r requirements-whisper.txt -r requirements-piper.txt
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          .\.venv\Scripts\python.exe -m pip install --no-deps -r requirements-wake.txt
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           .\rover-voice.ps1 -Inspect
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

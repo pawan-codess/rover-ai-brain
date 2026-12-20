@@ -5,15 +5,15 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
-2026-11-25. Added phrase-aligned candidate training and matched WAV calibration
-to the live frame stream. The legacy training window selection remains available.
-Local pytest: 187 passed, 10 skipped, 70% coverage. 5,659 non-test code lines,
-2,912 test lines and 2,142 Markdown words excluding AGENTS.md.
-Last verified main merge when written: `5d311347ca1843ecb627d1d5bc93aca38a6ce0d0`.
-Ubuntu and Windows passed. See [main CI](https://github.com/pawan-codess/rover-ai-brain/actions/workflows/tests.yml?query=branch%3Amain) for the latest merge.
-Generated calibration fixtures had 2/2 legacy misses and 0/2 aligned misses,
-with zero false wakes for either. Windows calibration and real wake accuracy
-remain unverified on this version.
+2026-12-20. Chose Raspberry Pi OS Lite (64-bit), current release, shared by all
+modules. Its Python 3.13 could not install the wake package (`tflite-runtime`
+has no 3.12+ wheel; ROVER uses ONNX only), so openWakeWord now installs without
+dependencies from `requirements-wake.txt`. Ubuntu CI now uses 3.13 and loads a
+wake model. Local pytest: 193 passed, 6 skipped, 73% coverage. 5,610 non-test
+code lines, 2,936 test lines, 2,219 Markdown words excluding AGENTS.md.
+Last verified main merge: `10f675026a01b41ba5e857ed0c577e00577e1175` (Ubuntu
+and Windows passed); this change awaits its own merge. Installation on a real
+Pi's ARM processor remains unverified; ARM wheels were only resolved by pip.
 
 ## Queued work
 
