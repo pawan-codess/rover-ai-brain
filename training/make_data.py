@@ -163,11 +163,13 @@ could you play a video|is it going to be sunny|can you email my teacher|switch t
 I'm really worn out|my project is stressing me out|something good happened today
 I messed up my presentation|I feel a bit lonely|I keep procrastinating|got any jokes
 motivate me please|my stomach hurts|which tablet should I take for fever|thank you so much
-you got that wrong|what is a battery|what is the capital of Japan|what's the dollar rate today
+you got that wrong|what is a fuse|what is the capital of Japan|what's the dollar rate today
 do you dream|I just woke up|wish me luck|tell me something interesting
 namaste saathi|k gardai chau|aaja thakai lagyo|how do you say good night in Nepali
 keep me company tonight|I need to stretch|my assignment is due soon|the program keeps crashing
-what is a motor|can you make coffee"""
+what is a transistor|can you make coffee
+what is a star|what is six times seven|what is a browser|where is Lalitpur
+what is Ghode Jatra|how do I cook lentils|I twisted my ankle|how do I write a report"""
 
 
 # Saved facts, in the same form the robot sends them: (key, values, asks, replies)
@@ -301,7 +303,8 @@ def main():
     for asks, replies in intents.values():
         for i in range(max(len(asks), len(replies))):
             rows.append(row((asks[i % len(asks)], replies[i % len(replies)])))
-    for line in (here / 'topics.txt').read_text().splitlines():
+    lines = (here / 'topics.txt').read_text() + (here / 'coverage.txt').read_text()
+    for line in lines.splitlines():
         if line and not line.startswith('#'):
             asks, replies = (part.split(' | ') for part in line.split(' => '))
             for i in range(max(len(asks), len(replies))):

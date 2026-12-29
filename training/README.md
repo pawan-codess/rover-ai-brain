@@ -5,5 +5,5 @@
 3. In PowerShell: `.\rover-voice.ps1 -Online -Cloud local -TestJarvis`
    Text only: set `ROVER_CLOUD_PROVIDER=local`, then `python rover.py --online`.
 
-To change what Rover says, edit `make_data.py`, `extra.txt` or `topics.txt`, run
+To change what Rover says, edit `make_data.py` or the `.txt` lists, run
 `make_data.py`, and train again.
