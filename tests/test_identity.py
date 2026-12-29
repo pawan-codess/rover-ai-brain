@@ -35,7 +35,8 @@ def test_offline_punctuation_and_name_do_not_change_wake_word(monkeypatch):
         )
         assert brain.respond('What is your name?') == 'I’m ROVER.'
         assert brain.respond('Who made you?') == (
-            'I’m ROVER, built by the RoboCompanion project team.'
+            'I’m ROVER, built by fourth-year computer engineering students at '
+            'Kathmandu Engineering College.'
         )
         brain.respond('Call yourself Milo.')
         assert brain.respond('What is your name?!') == 'I’m Milo.'

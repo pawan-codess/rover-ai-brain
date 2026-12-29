@@ -2,13 +2,13 @@
 ## Project
 ROVER (RoboCompanion) is a low-cost tabletop companion robot on a Raspberry Pi 4 (4 GB) shared with vision, OLED display, sensors and motor control. This repo is Member 3 only, the "AI brain": wake word, speech-to-text, LLM conversation, text-to-speech, memory, reminders and command execution. Other members own vision/face tracking, motors/sensors, display and hardware; they connect through rover/interfaces.py (events in, allowlisted action requests out).
 ## Fixed decisions (do not revisit)
-- LLM: a fine-tuned Qwen3-0.6B served by llama-server on the same machine (provider `local`). Groq and Gemini remain optional, then offline rules.
+- LLM: a fine-tuned small model (LFM2.5-1.2B or Qwen3-0.6B, chosen by test) served by llama-server on the same machine (provider `local`). Groq and Gemini remain optional, then offline rules.
 - Speech recognition (faster-whisper tiny.en) and voice (Piper, male Ryan voice) run locally. Target wake phrase is "Hey Rover" (needs real recordings; "Hey Jarvis" is testing only, never a silent fallback).
 - Safety: LLM output is never executed. Motion happens only through exact allowlisted phrases to an independent controller.
 - The core stays standard-library only; heavy dependencies are optional and lazy-loaded. Time is Nepal UTC+05:45.
 - Keep it minimal: no features that were not asked for. Docs stay under about 2,000 words with exactly one verified-vs-unverified table.
 ## The owner
-Not a programmer: write reports in plain language. No deadline. Develops on a Windows laptop (PowerShell launcher); no Raspberry Pi yet.
+Not a programmer: write reports in plain language. No deadline. Develops on a Windows laptop (PowerShell launcher); Raspberry Pi 4 (4 GB) now available.
 ## Working rules
 - One branch per task, small commits, open a pull request.
 - You may merge your own pull request into main only when (a) both CI jobs are green, (b) pytest passes and the conversation snapshot is unchanged unless the task says replies change, and (c) you first tagged the current main as pre-<task>-<date> and pushed the tag. Use a normal merge commit. Never force-push, rewrite history or delete branches. If anything is red or uncertain, do not merge; report instead.

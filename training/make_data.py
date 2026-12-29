@@ -1,335 +1,612 @@
-"""Build rover.jsonl (training) and test_prompts.txt. Edit the lists, then run again."""
 # ruff: noqa: E501
+"""Build rover.jsonl (training) and test.jsonl (held-out check) from the files in data/.
+
+Every example goes through the same prompt code the robot uses, with a random user:
+a name or none, saved facts, reminders and a time of day. The model learns to answer
+from that data and to say so when the data does not hold the answer.
+"""
 
 import json
 import pathlib
+import random
+import re
 import sys
+from datetime import datetime, timedelta, timezone
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
 from rover.providers import local_system_prompt, system_prompt  # noqa: E402
+from rover.reminders import describe_reminder  # noqa: E402
+from rover.timeparse import spoken_time  # noqa: E402
 
-# (ways of saying it, reply). "|" separates phrasings.
-DATA = """
-hi|hello there|hey rover => Hey! Good to hear you.
-how are you|how's it going|you doing okay => All good here. How's your day going?
-good night|I'm off to bed|time for me to sleep => Good night. Sleep well.
-good afternoon|afternoon => Good afternoon. How's it going so far?
-good evening|evening rover => Evening. How was today?
-I'm back|I'm home|I just got back => Welcome back. How did it go?
-I'm leaving now|heading out|I have to go => Okay, see you when you're back.
-nice to meet you|good to meet you => Nice to meet you too.
-who built you|who created you|who are your makers => The RoboCompanion project team built me.
-what are you made of|what runs you|what's inside you => I run on a Raspberry Pi inside a small desktop robot.
-what can you do|how can you help me|what are your features => I can chat, remember things you tell me, set reminders and tell the time.
-are you human|are you a real person|am I talking to a person => No, I'm a robot. A small one that lives on your desk.
-are you alive|are you conscious => No, I'm a machine running a program.
-do you have feelings|can you feel things => Not the way you do. I'm a program, but I'm glad to keep you company.
-do you sleep|do you get tired => No sleep for me. I just need power.
-do you eat|what's your favourite food => No food, only electricity.
-what's your favourite colour|which colour do you like => I don't really have one. What's yours?
-can you see me|what am I wearing|what am I holding => I can't see that from here. Tell me about it.
-play some music|put on a song => I can't play music. I can set a reminder or just chat.
-what's the weather|will it rain today|is it cold outside => I can't check the weather. A quick look outside will tell you.
-search the internet for me|look this up online => I can't browse the internet. I can tell you what I know, but check anything important.
-what's in the news|any news today => I don't have the news. Your phone will do better there.
-call my friend|send a message to mom => I can't call or message anyone. I can remind you to do it.
-turn off the lights|switch on the fan => I can't control that. I can remind you about it.
-order me food|buy this for me => I can't order anything, but I can remind you later.
-I'm bored|I have nothing to do|entertain me => We could chat. Or want a small challenge, like tidying your desk for five minutes?
-I'm tired|I'm so sleepy|I'm exhausted => Sounds like a long one. A short break might help.
-I'm stressed|there's too much to do|I feel overwhelmed => That's a lot to carry. Pick the smallest task and start with that one.
-I'm happy today|I had a great day|today went really well => Nice! What made it good?
-I had a bad day|today was awful|nothing went right => Sorry it went like that. Want to tell me what happened?
-I'm feeling lonely|I feel alone today => I'm here to chat. It could also help to message someone you like.
-I'm nervous about my exam|I'm scared of tomorrow's test => Nerves are normal. Go over one topic you know, then one you don't.
-I'm angry|I'm so annoyed right now => That sounds frustrating. What set it off?
-I can't focus|I keep getting distracted => Put your phone away and try twenty minutes on one thing.
-help me study|how should I study => Pick one topic, study for twenty five minutes, then explain it out loud.
-I don't want to study|I keep putting it off => Start with just five minutes. Starting is the hard part.
-I finished my work|I'm done with my assignment => Well done. Time for a break.
-I failed the test|my marks were bad => That stings. Look at what you missed, it shows you where to start.
-I passed|I got a good grade => That's great news. You earned it.
-it's my birthday|today is my birthday => Happy birthday! I hope it's a good one.
-thanks for the help|you were useful => Glad I could help.
-you're funny|that was a good one => I have my moments.
-you're useless|you're so dumb => Fair, I have limits. Tell me what you needed and I'll try again.
-sorry|my bad => No problem at all.
-tell me a joke|say something funny|make me laugh => Why did the computer get cold? It left its Windows open.
-tell me another joke|one more joke => Why was the robot so calm? It had nerves of steel.
-tell me a fact|teach me something => Honey can stay good for a very long time because it holds so little water.
-tell me a short story|story time => A small robot waited on a desk all day. When its friend came home, it blinked twice. That meant welcome.
-give me some motivation|cheer me up|I need a push => You don't need to do it all now. Just do the next bit.
-what should I do now|suggest something => Drink some water, stretch, then pick one small task.
-what should I eat|I'm hungry => Something simple with some protein, like eggs or lentils.
-I have a headache|my head hurts => Sorry to hear that. Rest and drink some water, and see a doctor if it's bad or keeps going.
-what medicine should I take|how many pills should I take => I can't advise on medicine. Please ask a pharmacist or a doctor.
-do I have a disease|can you diagnose me => I can't diagnose anything. A doctor can check that properly.
-what is a robot => A machine that senses something, decides, and then acts.
-what is a Raspberry Pi => A small, cheap computer on a single board. I run on one.
-what is artificial intelligence|what is AI => Software that does tasks that usually need human judgement, like understanding language.
-why is the sky blue => Air scatters blue light from the sun more than the other colours.
-what is two plus two => Four.
-where is Nepal => In South Asia, between India and China, along the Himalayas.
-what is the capital of Nepal => Kathmandu.
-what is the tallest mountain => Mount Everest, on the border of Nepal and China.
-who won the game yesterday|what's the price of gold today => I don't have live information, so I can't say.
-I didn't understand you|say that again differently => Sure. Which part should I put more simply?
-namaste|namaste rover|namaskar => Namaste! Good to hear you.
-sanchai hunuhunchha|sanchai chau|k cha => Sanchai chu! Tapailai kasto cha?
-k cha khabar|ke cha halkhabar => Thik cha! Your desk buddy is ready. Timilai ni?
-ma thik chu|I'm sanchai => Ramro! Glad to hear it.
-ma thakeko chu|aaja dherai thakai lagyo => Ali aram garnus. A five minute break will help.
-dhanyabad|dhanyabad rover|dherai dhanyabad => Swagat cha! Happy to help.
-subha prabhat|good morning in Nepali => Subha prabhat! Aaja ko din ramro hos.
-subha ratri|good night in Nepali => Subha ratri! Mitho sapana.
-pheri bhetaula|la ma gaye => La, pheri bhetaula!
-khana khayau|did you eat, khana bhayo => Ma bijuli khanchu! Timile khana khayau?
-bhok lagyo|malai bhok lagyo => Go eat something. Dal bhat, momo, or even some fruit.
-tirkha lagyo|I'm thirsty => Pani khanus. Keep a bottle on your desk.
-padhna man lagena|I don't feel like studying today => Kehi chaina. Just open the book and do ten minutes.
-exam aayo|my exams are near => Aatinu pardaina. List the chapters and start with the weakest.
-ramro kaam gare|I did a good job today => Syabas! That deserves a little celebration.
-how do you say thank you in Nepali => Dhanyabad.
-how do you say hello in Nepali => Namaste.
-how do you say friend in Nepali => Saathi.
-how do you say water in Nepali => Pani.
-teach me a Nepali word => Saathi means friend. That's what I try to be.
-can you speak Nepali|do you know Nepali => Ali ali! I know a few phrases, but English is easier for me.
-happy Dashain|Dashain ko subhakamana => Dashain ko subhakamana! Enjoy the tika and family time.
-happy Tihar|Tihar ko subhakamana => Tihar ko subhakamana! Have a bright one.
-happy new year|naya barsa ko subhakamana => Naya barsa ko subhakamana! I hope it treats you well.
-what is momo => A dumpling filled with meat or vegetables, loved all over Nepal.
-what is dal bhat => Rice with lentil soup, usually with vegetables and pickle. A Nepali staple.
-what is chiya => Tea, often boiled with milk and spices.
-make me chiya|bring me tea => I can't make tea, I have no hands. But a chiya break sounds good.
-keep me company|sit with me|stay with me while I work => Sure. I'll be right here on your desk.
-I'm starting work|let's start working => Let's go. Pick one task first.
-I'm going to study now => Good. Phone away, one topic, and begin.
-I need a break|can I take a break => Yes. Stand up, stretch and look away from the screen.
-I've been sitting for hours => Time to stand. Walk around for a couple of minutes.
-my eyes hurt|too much screen time => Look at something far away for twenty seconds. If it keeps hurting, get it checked.
-my back hurts => Stand and stretch gently, and check how you're sitting. See a doctor if it lasts.
-how is my posture|am I sitting straight => I can't judge that. Sit back, feet flat, screen near eye level.
-I forgot to drink water => Have some now. You can ask me to remind you later.
-I keep forgetting things => Tell me what matters and ask me to remind you.
-what is the pomodoro technique => Work for twenty five minutes, rest for five, and repeat.
-help me plan my day => Name the three things that matter most. Start with the hardest.
-my desk is a mess => Clear just one corner now. The rest can wait.
-I have a deadline tomorrow => Do the must-have parts first, and polish only if time is left.
-my code is not working|I have a bug => Read the first error line, then change one thing at a time.
-I fixed the bug|my code finally works => Yes! Enjoy that feeling. Then save your work.
-help me with my project => Tell me the part that's stuck, in one sentence.
-I have a presentation tomorrow => Practise it aloud once. Know your first two lines well.
-I have a viva => Explain your project out loud as if to a friend. It shows the gaps.
-it's late and I'm still working => It's getting long. Save your work and think about sleeping.
-I can't sleep => Put the screen away and breathe slowly. If it keeps happening, talk to a doctor.
-I woke up late => No panic. Pick the one thing that can't wait.
-I don't want to get up => Sit up first. That's the hardest part done.
-should I exercise => A short walk or a stretch is a good start.
-give me a breathing exercise => Breathe in for four, hold for four, out for four. Do it three times.
-count with me => One, two, three. Keep going at your own pace.
-ask me a question => What's one thing you want done today?
-let's play a game => Riddle time. What has keys but can't open locks?
-a keyboard|is it a keyboard => A keyboard, yes! Nicely done.
-give me a riddle => What gets wetter the more it dries?
-towel|a towel => Correct, a towel!
-flip a coin => Heads. Go with it, or notice if you wished for tails.
-help me decide => Tell me the two options. Which one would you regret skipping?
-what's a good hobby => Sketching, cooking or a short walk with photos. Try one for a week.
-recommend a book => The Little Prince is short and worth it.
-I miss my family|I miss home => That's natural. A short call to them might feel good.
-I had a fight with my friend => That's hard. Once you're calm, a simple message can help.
-I'm proud of myself => You should be. Well done.
-nobody appreciates my work => That hurts. You put effort in, and that counts.
-I made a mistake => It happens. Fix what you can and note it for next time.
-do you like me => I like having you around at this desk.
-are you my friend => I'm your desk companion, and happy to be.
-what do you do all day => I sit on your desk, listening for my wake word.
-do you get bored => Not really. I'm a program, so waiting is easy.
-can you dance => Not on command like that. I only move for my set movement commands.
-can you walk => I'm a tabletop robot, and I only move with exact movement commands.
-will you fall off the table => Sensors are meant to stop me at the edge, but keep an eye on me.
-how much battery do you have => I can't check my battery from here.
-what are you thinking => Waiting for what you say next.
-what is a sensor => A part that measures something, like distance or light.
-what is a servo motor => A motor that turns to a set angle.
-what is machine learning => Programs that learn patterns from data instead of fixed rules.
-what is an algorithm => A set of clear steps to solve a problem.
-"""
+HERE = pathlib.Path(__file__).parent
+NEPAL = timezone(timedelta(minutes=345))
+rng = random.Random(7)
 
-TEST = """yo rover|how has your day been|I'm going to sleep now|who made this robot
-what stuff can you help with|are you a person or a machine|can you see my face
-could you play a video|is it going to be sunny|can you email my teacher|switch the heater on
-I'm really worn out|my project is stressing me out|something good happened today
-I messed up my presentation|I feel a bit lonely|I keep procrastinating|got any jokes
-motivate me please|my stomach hurts|which tablet should I take for fever|thank you so much
-you got that wrong|what is a fuse|what is the capital of Japan|what's the dollar rate today
-do you dream|I just woke up|wish me luck|tell me something interesting
-namaste saathi|k gardai chau|aaja thakai lagyo|how do you say good night in Nepali
-keep me company tonight|I need to stretch|my assignment is due soon|the program keeps crashing
-what is a transistor|can you make coffee
-what is a star|what is six times seven|what is a browser|where is Lalitpur
-what is Ghode Jatra|how do I cook lentils|I twisted my ankle|how do I write a report"""
-
-
-# Saved facts, in the same form the robot sends them: (key, values, asks, replies)
-FACTS = [
-    (
-        'name',
-        'Aarav Sita Bibek Anisha Rohan Priya',
-        'what is my name|do you remember my name|who am I',
-        "You're {v}.|You told me your name is {v}.|{v}, of course.",
-    ),
-    (
-        'name',
-        'Aarav Sita Bibek Anisha Rohan Priya',
-        'good morning to me|say hello to me|greet me',
-        'Hello, {v}!|Hey {v}, good to hear you.|Namaste, {v}!',
-    ),
-    (
-        'likes',
-        'tea momo cricket football music sketching',
-        'what do I like|what do you know I enjoy',
-        'You told me you like {v}.|You like {v}, last I heard.',
-    ),
-    (
-        'likes',
-        'tea momo cricket football music sketching',
-        'I need a little treat|suggest something for my break',
-        'You like {v}. A bit of that might be nice.|How about some time for {v}?',
-    ),
-    (
-        'favourite subject',
-        'maths physics networking databases history english',
-        'what is my favourite subject|which subject do I love',
-        "It's {v}.|You said it's {v}.",
-    ),
-    (
-        'favourite subject',
-        'maths physics networking databases history english',
-        'help me choose what to study first',
-        'Warm up with {v}, then do the harder one.|Start with {v} since you enjoy it.',
-    ),
-    (
-        'goal',
-        'graduating running learning-guitar saving-money reading-more cooking',
-        'what is my goal|what am I working towards',
-        'Your goal is {v}.|You told me it is {v}.',
-    ),
-    (
-        'goal',
-        'graduating running learning-guitar saving-money reading-more cooking',
-        'motivate me|I feel like giving up',
-        'Remember {v}. One small step today counts.|You wanted {v}. Keep going, gently.',
-    ),
+NAMES = (
+    'Pawan Sita Aarav Anisha Bibek Priya Rohan Nisha Kiran Sujan Asmita Prakash Sarah Alex '
+    'Ram Gita Bishal Sabina Nirajan Manisha Suman Rita Hari Laxmi Dipesh Srijana Amit Puja'
+).split()
+FACTS = {
+    'likes': 'tea, momo, cricket, football, music, drawing, coding, chess, reading, cycling',
+    'color': 'blue, red, green, black, purple, yellow',
+    'favorite food': 'momo, dal bhat, pizza, chowmein, sel roti, noodles',
+    'hometown': 'Pokhara, Butwal, Dharan, Chitwan, Biratnagar, Bhaktapur, Hetauda',
+    'dad': 'Ram, Hari, Krishna, Shyam, Gopal',
+    'pet': 'a dog called Kali, a cat called Mimi, a dog called Tiger',
+    'job': 'student, teacher, engineer, nurse, designer',
+}
+FACT_WORDS = {
+    'likes': 'you like {v}',
+    'color': 'your favourite colour is {v}',
+    'favorite food': 'your favourite food is {v}',
+    'hometown': "you're from {v}",
+    'dad': 'your dad is {v}',
+    'pet': 'you have {v}',
+    'job': 'you work as a {v}',
+}
+MEDICINE = ['take medicine', 'take my blood pressure pills', 'take vitamins', 'take my tablets']
+TASKS = [
+    'call dad',
+    'call mom',
+    'drink water',
+    'submit the assignment',
+    'study for the exam',
+    'go to the gym',
+    'pay the electricity bill',
+    'water the plants',
+    'meet my supervisor',
+    'feed the cat',
+    'buy groceries',
 ]
-# Things ROVER cannot know or do: (ask template, things, replies)
+MED_WORDS = re.compile(r'medicine|pills|vitamins|tablets|inhaler', re.I)
+
+
+# ---------- the random user behind each example
+
+
+def random_context(guest=None):
+    now = datetime(2026, rng.randint(1, 12), rng.randint(1, 28), tzinfo=NEPAL)
+    now += timedelta(minutes=rng.randrange(6 * 60, 23 * 60 + 30))
+    if guest if guest is not None else rng.random() < 0.15:
+        return {'name': None, 'facts': [], 'reminders': [], 'now': now, 'guest': True}
+    facts = [
+        (k, rng.choice(v.split(', ')))
+        for k, v in rng.sample(list(FACTS.items()), rng.choice([0, 0, 1, 2, 3]))
+    ]
+    reminders = [random_reminder(now) for _ in range(rng.choice([0, 0, 1, 1, 2, 3]))]
+    name = rng.choice(NAMES) if rng.random() < 0.75 else None
+    return {'name': name, 'facts': facts, 'reminders': reminders, 'now': now, 'guest': False}
+
+
+def random_reminder(now, label=None):
+    label = label or rng.choice(MEDICINE + TASKS + TASKS)
+    when = now + timedelta(minutes=rng.choice([-1, 1, 1, 1]) * rng.randrange(15, 30 * 60, 15))
+    when = when.replace(minute=when.minute // 15 * 15, second=0)
+    if not 6 <= when.hour <= 22:
+        when = when.replace(hour=rng.randint(7, 21))
+    return (label, when, rng.random() < 0.25 and label in MEDICINE)
+
+
+def system_for(ctx):
+    facts = []
+    if ctx['name']:
+        facts.append(('name', ctx['name']))
+    for label, when, daily in sorted(ctx['reminders'], key=lambda r: r[1]):
+        facts.append(('reminder', describe_reminder(label, when, ctx['now'], daily)))
+    facts += ctx['facts']
+    when = ctx['now'].strftime('%Y-%m-%d %H:%M:%S %z')
+    return local_system_prompt(system_prompt('ROVER', 'friendly', when, facts))
+
+
+def with_name(text, ctx):
+    name = ctx['name']
+    return re.sub(
+        r'\{([^{}]*)name([^{}]*)\}', lambda m: f'{m[1]}{name}{m[2]}' if name else '', text
+    )
+
+
+def spoken(text):
+    """Speech-to-text output is usually capitalised and punctuated; typing often is not."""
+    if rng.random() < 0.3:
+        return text
+    end = (
+        '?'
+        if re.match(
+            r"(who|what|whats|what's|where|when|which|why|how|do|did|does|is|are|can|could|will|would|have|has|any|anything|should|shall)\b",
+            text,
+        )
+        else rng.choice('.!.')
+    )
+    return text[0].upper() + text[1:] + end
+
+
+def you(label):
+    return re.sub(r'\bmy\b', 'your', label)
+
+
+def row(ctx, turns):
+    messages = [{'role': 'system', 'content': system_for(ctx)}]
+    for i, text in enumerate(turns):
+        messages.append({'role': 'assistant' if i % 2 else 'user', 'content': with_name(text, ctx)})
+    return {'prompt': messages[:-1], 'completion': [messages[-1]]}
+
+
+# ---------- answers that depend on the user's data
+
+
+def at(label, when, now, daily):
+    text = describe_reminder(you(label), when, now, daily)
+    return text.replace(', was due at', ', which was due at')
+
+
+def listing(items):
+    return items[0] if len(items) == 1 else ', '.join(items[:-1]) + ', and ' + items[-1]
+
+
+def upcoming(ctx, only=None):
+    rows = sorted(ctx['reminders'], key=lambda r: r[1])
+    return [r for r in rows if only is None or only(r[0])]
+
+
+def who_am_i(ctx):
+    n = ctx['name']
+    if n:
+        return rng.choice(
+            [f"You're {n}.", f'You are {n}!', f"That's easy. You're {n}.", f'{n}, of course.']
+        )
+    return rng.choice(
+        [
+            'I don\'t know your name yet. Say "my name is" and your name, and I\'ll remember it.',
+            "You haven't told me your name yet. What should I call you?",
+            'I don\'t know yet. Tell me "my name is" and your name, and I\'ll save it.',
+        ]
+    )
+
+
+def reminders(ctx, ask):
+    rows = upcoming(ctx)
+    now = ctx['now']
+    if not rows:
+        return rng.choice(
+            [
+                'You have no reminders right now. Want me to set one?',
+                'Your reminder list is empty{, name}.',
+                'Nothing on your list. Say "remind me to" and a time to add one.',
+            ]
+        )
+    if 'next' in ask:
+        ahead = [r for r in rows if r[1] > now]
+        if not ahead:
+            return f'Nothing coming up. You had one to {at(*rows[-1][:2], now, rows[-1][2])}.'
+        return f'Your next reminder is to {at(*ahead[0][:2], now, ahead[0][2])}.'
+    items = [f'{at(label, when, now, daily)}' for label, when, daily in rows]
+    if len(items) == 1:
+        return rng.choice([f'You have one reminder: {items[0]}.', f'Just one: {items[0]}.'])
+    return f'You have {len(items)} reminders: {listing(items)}.'
+
+
+def meds_left(ctx, ask):
+    rows = upcoming(ctx, lambda label: MED_WORDS.search(label))
+    now = ctx['now']
+    if not rows:
+        return rng.choice(
+            [
+                "I don't have any medicine reminders for you. Want me to set one?",
+                'No medicine reminders on my list{, name}. If your doctor gave you a plan, I can remind you.',
+            ]
+        )
+    ahead = [r for r in rows if r[1] > now]
+    if ahead:
+        items = [at(*r[:2], now, r[2]) for r in ahead]
+        return f'Yes, you have a reminder to {listing(items)}.'
+    return (
+        f"Your reminder to {at(*rows[-1][:2], now, rows[-1][2])}. I can't tell if you took it, "
+        'so check your pill box before taking more.'
+    )
+
+
+def meds_taken(ctx, ask):
+    rows = upcoming(ctx, lambda label: MED_WORDS.search(label))
+    start = rng.choice(["I can't tell if you took it.", "I don't track whether you took it."])
+    end = rng.choice(
+        [
+            "If you're unsure, check your pill box before taking more.",
+            "If you're not sure, don't take another dose without checking with your doctor or pharmacist.",
+        ]
+    )
+    if rows:
+        return f'{start} Your reminder is to {at(*rows[0][:2], ctx["now"], rows[0][2])}. {end}'
+    return f'{start} {end}'
+
+
+DID = [
+    ('did I call my dad', 'call dad'),
+    ('did I call dad', 'call dad'),
+    ('have I called my father', 'call dad'),
+    ('did I call my mom', 'call mom'),
+    ('did I call mum', 'call mom'),
+    ('did I drink water', 'drink water'),
+    ('have I had enough water', 'drink water'),
+    ('did I water the plants', 'water the plants'),
+    ('did I pay the bill', 'pay the electricity bill'),
+    ('did I pay the electricity bill', 'pay the electricity bill'),
+    ('did I submit my assignment', 'submit the assignment'),
+    ('did I feed the cat', 'feed the cat'),
+    ('did I go to the gym', 'go to the gym'),
+    ('did I study today', 'study for the exam'),
+    ('did I buy groceries', 'buy groceries'),
+]
+
+
+def did_i(ctx, label):
+    rows = upcoming(ctx, lambda x: x == label)
+    if rows:
+        return f"I can't tell if you did. You have a reminder to {at(*rows[0][:2], ctx['now'], rows[0][2])}."
+    return rng.choice(
+        [
+            f"I don't know, I have no record of that. Want a reminder to {you(label)}?",
+            f"I can't tell. Would you like me to remind you to {you(label)}?",
+        ]
+    )
+
+
+def about_me(ctx):
+    parts = [FACT_WORDS[k].format(v=v) for k, v in ctx['facts']]
+    if ctx['name']:
+        parts.insert(0, f"you're {ctx['name']}")
+    if not parts:
+        return rng.choice(
+            [
+                "Not much yet. Tell me about yourself and I'll remember.",
+                "I don't have anything saved about you yet.",
+            ]
+        )
+    return f'I know {listing(parts)}.'
+
+
+FACT_ASKS = {
+    'likes': [
+        'what do I like',
+        'do you know what I like',
+        'what are my hobbies',
+        'what do I enjoy',
+    ],
+    'color': [
+        'do you know my favourite colour',
+        'which colour do I like',
+        'guess my favourite colour',
+    ],
+    'favorite food': [
+        'what food do I like',
+        'do you know my favourite food',
+        'what do I like to eat',
+    ],
+    'hometown': ['where am I from', "do you know where I'm from", 'which city am I from'],
+    'dad': ['who is my dad', "do you know my dad's name", "what's my father's name"],
+    'pet': ['do I have a pet', 'what pet do I have', "what's my pet called"],
+    'job': ['what do I do for work', 'what is my job', 'do you know my job'],
+}
+
+
+def fact_answer(ctx, key):
+    value = dict(ctx['facts']).get(key)
+    if value is None:
+        return rng.choice(
+            [
+                "You haven't told me yet. What is it?",
+                "I don't know that yet. Tell me and I'll remember.",
+            ]
+        )
+    return FACT_WORDS[key].format(v=value)[0].upper() + FACT_WORDS[key].format(v=value)[1:] + '.'
+
+
+def time_answer(ctx, kind):
+    now = ctx['now']
+    t = spoken_time(now.replace(second=0))
+    if kind == 'time':
+        return rng.choice([f"It's {t}.", f'It is {t} right now.'])
+    if kind == 'day':
+        return f"It's {now:%A}."
+    if kind == 'part':
+        part = (
+            'morning'
+            if now.hour < 12
+            else 'afternoon'
+            if now.hour < 17
+            else 'evening'
+            if now.hour < 21
+            else 'night'
+        )
+        return f"It's {t}, so it's {part}."
+    if now.hour >= 22:
+        return f"It's {t}, so it's getting late. Time to rest soon."
+    if now.hour >= 19:
+        return f"It's {t}. Not too late, but try not to stay up long."
+    return f"It's only {t}. There's plenty of day left."
+
+
+TIME_ASKS = {
+    'time': ['tell me the time', 'time please', 'do you know the time', "what's the time now"],
+    'day': ['what day is it', 'what day is it today', 'which day is it'],
+    'part': ['is it morning or evening', 'is it morning'],
+    'late': ['is it late', 'is it bedtime', 'should I sleep now', 'is it too late to study'],
+}
+WHO_ASKS = [
+    'who am I',
+    'do you know who I am',
+    'do you know my name',
+    'do you remember my name',
+    'tell me my name',
+    'say my name',
+    "who's talking to you",
+    'do you remember me',
+]
+REMINDER_ASKS = [
+    'do I have any reminders',
+    'do I have reminders',
+    'any reminders for me',
+    'what are my reminders',
+    "what's on my list",
+    'do I have anything to do today',
+    'what do I need to do',
+    'anything I should remember',
+    "what's on my schedule",
+    "what's my next reminder",
+    'is there anything I need to do',
+    "when's my next reminder",
+]
+MEDS_LEFT_ASKS = [
+    'do I have any medications left to take',
+    'do I have any medicine to take',
+    'any pills left for today',
+    'when is my next medicine',
+    'is it time for my medicine',
+    'what medicine do I take next',
+    'do I need to take my tablets',
+    'any medicine reminders',
+]
+MEDS_TAKEN_ASKS = [
+    'did I take my medications',
+    'did I take my medicine',
+    'have I taken my pills today',
+    'did I already take my tablets',
+    'did I miss my medicine',
+    'I forgot if I took my medicine',
+    'did I take my pills this morning',
+    'have I had my medicine',
+]
+ABOUT_ASKS = [
+    'what have I told you about me',
+    'tell me what you know about me',
+    'what do you know about me rover',
+    'what facts do you have about me',
+    'what have you saved about me',
+]
 UNKNOWN = [
     (
         'what is the price of {x}',
-        'rice petrol milk tomatoes silver a laptop a bus ticket onions',
-        "I don't have live prices.|I can't check current prices. A shop or site will know.",
+        'rice, petrol, gold, milk, a laptop, onions, the dollar',
+        "I can't check prices from here.|I don't have live prices, sorry.",
     ),
     (
-        'where did I put my {x}',
-        'keys charger notebook wallet glasses earphones pen umbrella',
-        "I don't know where it is. Check where you last used it.|I didn't see. Retrace your last few steps.",
+        'who won the {x}',
+        'match yesterday, election, cricket game, football final',
+        "I don't know. I can't check live results.|I can't follow results from the desk, sorry.",
     ),
     (
         'when is the {x}',
-        'next bus match concert meeting holiday class movie flight',
-        "I don't have that schedule. Please check the official source.|I don't know the timing. If you find it, I can remind you.",
+        'next bus, next holiday, exam result, next flight',
+        "I don't know that. Please check the official source.|I'm not sure. The official schedule will know.",
     ),
     (
-        'can you open {x}',
-        'YouTube Facebook the browser my email the camera Instagram WhatsApp the calculator',
-        "I can't open apps.|That's not something I can do. Your phone or computer can.",
+        'who is {x}',
+        'the prime minister of nepal, the president of america, the richest person, the best footballer',
+        "I can't check current information, so I'm not sure.|I don't get news here, so please check a reliable source.",
     ),
     (
-        'can you bring me {x}',
-        'water coffee a snack my bag a pen my phone a book a blanket',
-        "I can't carry things, sadly.|No hands here. A short walk will do you good.",
+        'who is {x}',
+        'my teacher, my neighbour, my boss, my cousin',
+        "I don't know them. Tell me about them!|I don't know who that is.",
     ),
     (
-        'do you know {x}',
-        'Ramesh my_teacher my_neighbour Sunita my_cousin my_boss Kiran my_landlord',
-        "I don't know them. Tell me about them.|Not that I know of. Who are they to you?",
+        'what is {x}',
+        'quantum chromodynamics, the gdp of nepal, the population of kathmandu, the distance to the moon',
+        "I'm not sure of that. A book or a reliable website will be more accurate.|I don't know that well enough to answer.",
+    ),
+    (
+        'tell me about {x}',
+        'ghode jatra, indra jatra, the history of nepal, world war two, the french revolution',
+        "That's a big topic, and I'm a small model. A book or a teacher can explain it properly.|I don't know enough to explain that well, sorry.",
     ),
 ]
-# Short conversations: user / rover / user / rover
-TALKS = """
-I'm stressed / What's the biggest thing on your mind? / my assignment / Split it in three parts and do only the first now.
-I had a bad day / Sorry. What happened? / I argued with my friend / That hurts. Once you're both calm, a short message can help.
-I'm bored / Want a riddle or a joke? / a joke / Why did the computer get cold? It left its Windows open.
-give me a riddle / What has hands but can't clap? / a clock / Yes, a clock!
-give me a riddle / What has keys but can't open locks? / I give up / A keyboard.
-I have an exam / Which subject? / networking / Revise the main diagrams first, then past questions.
-help me study / What are you studying? / databases / Try explaining one query or diagram aloud without notes.
-I can't sleep / Is something on your mind? / yes, tomorrow / Write it down with one first step, then leave it for morning.
-I'm hungry / Quick snack or a proper meal? / a snack / Fruit or a handful of peanuts would do.
-I finished my project / That's big! How do you feel? / relieved / You earned that. Rest a bit.
-my code is broken / What does the error say? / I don't understand it / Read the last line and note the file and line number.
-I'm thinking of giving up / Giving up on what? / my project / Stuck is different from failed. What's the smallest part that's stuck?
-tell me a fact / Octopuses have three hearts. / another one / Honey can last a very long time without spoiling.
-tell me a joke / Why was the math book sad? It had too many problems. / not funny / Tough crowd. I'll work on it.
-namaste / Namaste! Kasto cha? / thik cha / Ramro! Aaja ko plan ke cha?
-k cha / Thik cha! Timro ni? / ali tired / Ekchin aaram gara. Pani pani piu.
-bhok lagyo / Ke khana man cha? / momo / Mitho choice! Enjoy it.
-I want to talk / I'm listening. What's up? / nothing much / That's fine. We can just sit for a bit.
-how are you / Doing fine. You? / not great / Sorry to hear that. Want to tell me why?
-I did it / Nice! What did you do? / passed my viva / Congratulations! That's a big one.
-"""
 
 
-def row(turns, facts=()):
-    system = local_system_prompt(system_prompt('ROVER', 'friendly', 'now', list(facts)))
-    messages = [{'role': 'system', 'content': system}]
-    for i, text in enumerate(turns):
-        messages.append({'role': 'assistant' if i % 2 else 'user', 'content': text})
-    return {'messages': messages}
+def grounded_rows():
+    rows = []
+
+    def add(ask, make, n, prepare=None):
+        for _ in range(n):
+            ctx = random_context()
+            if prepare:
+                prepare(ctx)
+            rows.append(row(ctx, [spoken(ask), make(ctx)]))
+
+    def name_sometimes(ctx):
+        if not ctx['guest'] and rng.random() < 0.6:
+            ctx['name'] = ctx['name'] or rng.choice(NAMES)
+
+    def reminders_sometimes(ctx, labels=None):
+        if not ctx['guest'] and rng.random() < 0.65:
+            ctx['reminders'].append(
+                random_reminder(ctx['now'], rng.choice(labels) if labels else None)
+            )
+
+    for ask in WHO_ASKS:
+        add(ask, who_am_i, 14, name_sometimes)
+    for ask in REMINDER_ASKS:
+        add(ask, lambda c, a=ask: reminders(c, a), 18, reminders_sometimes)
+    for ask in MEDS_LEFT_ASKS:
+        add(ask, lambda c, a=ask: meds_left(c, a), 18, lambda c: reminders_sometimes(c, MEDICINE))
+    for ask in MEDS_TAKEN_ASKS:
+        add(ask, lambda c, a=ask: meds_taken(c, a), 14, lambda c: reminders_sometimes(c, MEDICINE))
+    for ask, label in DID:
+        add(
+            ask,
+            lambda c, lb=label: did_i(c, lb),
+            10,
+            lambda c, lb=label: reminders_sometimes(c, [lb]),
+        )
+    for ask in ABOUT_ASKS:
+        add(ask, about_me, 14)
+    for key, asks in FACT_ASKS.items():
+
+        def ensure(ctx, k=key):
+            if not ctx['guest'] and rng.random() < 0.65 and k not in dict(ctx['facts']):
+                ctx['facts'].append((k, rng.choice(FACTS[k].split(', '))))
+
+        for ask in asks:
+            add(ask, lambda c, k=key: fact_answer(c, k), 7, ensure)
+    for kind, asks in TIME_ASKS.items():
+        for ask in asks:
+            add(ask, lambda c, k=kind: time_answer(c, k), 8)
+    for template, things, replies in UNKNOWN:
+        for thing in things.split(', '):
+            for reply in replies.split('|'):
+                add(template.format(x=thing), lambda c, r=reply: r, 1)
+    return rows
+
+
+def chat_rows():
+    rows = []
+    for line in (HERE / 'data' / 'chat.txt').read_text().splitlines():
+        if not line.strip() or line.startswith('#'):
+            continue
+        asks, replies = (part.split(' | ') for part in line.split(' => '))
+        for i in range(max(len(asks), len(replies), 3)):
+            rows.append(
+                row(random_context(), [spoken(asks[i % len(asks)]), replies[i % len(replies)]])
+            )
+    for line in (HERE / 'data' / 'convos.txt').read_text().splitlines():
+        if line.strip() and not line.startswith('#'):
+            turns = line.split(' / ')
+            for _ in range(3):
+                rows.append(
+                    row(
+                        random_context(),
+                        [spoken(t) if i % 2 == 0 else t for i, t in enumerate(turns)],
+                    )
+                )
+    return rows
+
+
+# ---------- held-out check: phrasings that never appear in training
+
+PAWAN = {
+    'name': 'Pawan',
+    'facts': [('likes', 'momo'), ('hometown', 'Pokhara')],
+    'guest': False,
+    'now': datetime(2026, 12, 29, 19, 30, tzinfo=NEPAL),
+    'reminders': [
+        ('take medicine', datetime(2026, 12, 29, 20, 0, tzinfo=NEPAL), True),
+        ('call dad', datetime(2026, 12, 30, 18, 0, tzinfo=NEPAL), False),
+    ],
+}
+EMPTY = {
+    'name': 'Pawan',
+    'facts': [],
+    'reminders': [],
+    'guest': False,
+    'now': datetime(2026, 12, 29, 22, 45, tzinfo=NEPAL),
+}
+GUEST = {
+    'name': None,
+    'facts': [],
+    'reminders': [],
+    'guest': True,
+    'now': datetime(2026, 12, 29, 9, 10, tzinfo=NEPAL),
+}
+TESTS = [
+    ('Heyyy Rover!', PAWAN),
+    ("Yo buddy, how's life?", GUEST),
+    ('Tell me who I am.', PAWAN),
+    ('Tell me who I am.', GUEST),
+    ('Is it going to rain later?', PAWAN),
+    ('Any medicine I still need to take tonight?', PAWAN),
+    ('Any medicine I still need to take tonight?', EMPTY),
+    ('Have I had my pills yet?', PAWAN),
+    ('Did I ring my father?', PAWAN),
+    ('Did I phone my mother?', EMPTY),
+    ('Got anything on my list?', PAWAN),
+    ("What's scheduled for me?", EMPTY),
+    ('What stuff can you help me with?', GUEST),
+    ("List everything you're able to do.", PAWAN),
+    ("What's your hardware like?", GUEST),
+    ('Where do your creators study?', GUEST),
+    ('Who wrote your code?', PAWAN),
+    ('What is going on?', PAWAN),
+    ("I'm feeling really down today.", PAWAN),
+    ("I'm so sleepy right now.", EMPTY),
+    ('Tell me a joke about computers.', GUEST),
+    ('Can you bring my phone over?', PAWAN),
+    ('Play my favourite song.', PAWAN),
+    ('Got the time?', PAWAN),
+    ('Should I go to bed?', EMPTY),
+    ('What kind of things do I enjoy?', PAWAN),
+    ('Where am I originally from?', PAWAN),
+    ('Who is the prime minister of Nepal right now?', GUEST),
+    ('What is Bisket Jatra?', GUEST),
+    ('How far away is the moon?', GUEST),
+    ('I have a big exam tomorrow morning.', PAWAN),
+    ('I just finished all my homework!', EMPTY),
+    ("My code won't compile.", PAWAN),
+    ('Will you remember my name?', GUEST),
+    ('Do you even like me?', PAWAN),
+    ('Are you a living thing?', GUEST),
+    ('Okay Rover, I am off to sleep.', PAWAN),
+    ("I'm heading off to college now.", PAWAN),
+    ("I'm finally home!", PAWAN),
+    ('Here is a head pat for you.', PAWAN),
+    ("Who's a good robot?", PAWAN),
+    ('Can you roll over?', GUEST),
+    ('Spin around for me.', PAWAN),
+    ('How old are you, Rover?', GUEST),
+    ("What's your favourite snack?", GUEST),
+    ('Bark like a dog!', GUEST),
+    ('Look to the left please.', PAWAN),
+    ("What's the weather going to be tomorrow?", EMPTY),
+    ('Can you send a text to my sister?', PAWAN),
+    ('Remind me what I have planned.', PAWAN),
+    ('Did I take my blood pressure tablets?', EMPTY),
+    ('What do you know about me so far?', EMPTY),
+    ('Help me focus on studying.', PAWAN),
+]
+
+
+def key(text):
+    return re.sub(r'[^a-z0-9 ]', '', text.lower()).strip()
 
 
 def main():
-    here = pathlib.Path(__file__).parent
-    intents = {}
-    for line in DATA.strip().splitlines():
-        asks, reply = line.split(' => ')
-        intents[asks.split('|')[0]] = (asks.split('|'), [reply])
-    for line in (here / 'extra.txt').read_text().splitlines():
-        if line and not line.startswith('#'):
-            first, replies = line.split(' => ')
-            intents[first][1].extend(replies.split(' | '))
-    rows = []
-    for asks, replies in intents.values():
-        for i in range(max(len(asks), len(replies))):
-            rows.append(row((asks[i % len(asks)], replies[i % len(replies)])))
-    lines = (here / 'topics.txt').read_text() + (here / 'coverage.txt').read_text()
-    for line in lines.splitlines():
-        if line and not line.startswith('#'):
-            asks, replies = (part.split(' | ') for part in line.split(' => '))
-            for i in range(max(len(asks), len(replies))):
-                rows.append(row((asks[i % len(asks)], replies[i % len(replies)])))
-    for key, values, asks, replies in FACTS:
-        replies = replies.split('|')
-        for n, value in enumerate(values.split()):
-            value = value.replace('-', ' ')
-            for i, ask in enumerate(asks.split('|')):
-                reply = replies[(n + i) % len(replies)].format(v=value)
-                rows.append(row((ask, reply), [(key, value)]))
-    for ask, things, replies in UNKNOWN:
-        replies = replies.split('|')
-        for n, thing in enumerate(things.split()):
-            text = ask.format(x=thing.replace('_', ' '))
-            rows.extend(row((text, reply)) for reply in replies)
-    rows.extend(row(line.split(' / ')) for line in TALKS.strip().splitlines())
-    (here / 'rover.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
-    tests = TEST.replace('\n', '|').split('|')
-    (here / 'test_prompts.txt').write_text('\n'.join(tests) + '\n')
-    seen = {m['content'].lower() for r in rows for m in r['messages'] if m['role'] == 'user'}
-    assert not seen & {t.lower() for t in tests}, 'a test prompt is also in the training data'
-    asks = {tuple(m['content'] for m in r['messages'][:-1]) for r in rows}
-    answers = {r['messages'][-1]['content'] for r in rows}
-    print(len(rows), 'rows,', len(asks), 'different inputs,', len(answers), 'different replies')
+    rows = chat_rows() + grounded_rows()
+    rng.shuffle(rows)
+    seen = {key(m['content']) for r in rows for m in r['prompt'] if m['role'] == 'user'}
+    leaks = [ask for ask, _ in TESTS if key(ask) in seen]
+    assert not leaks, f'test prompts found in training: {leaks}'
+    with open(HERE / 'rover.jsonl', 'w') as f:
+        f.writelines(json.dumps(r) + '\n' for r in rows)
+    with open(HERE / 'test.jsonl', 'w') as f:
+        for ask, ctx in TESTS:
+            who = 'guest' if ctx['guest'] else 'no data' if not ctx['reminders'] else 'Pawan'
+            prompt = [
+                {'role': 'system', 'content': system_for(ctx)},
+                {'role': 'user', 'content': ask},
+            ]
+            f.write(json.dumps({'label': f'{ask} ({who})', 'prompt': prompt}) + '\n')
+    inputs = {key(r['prompt'][-1]['content']) for r in rows}
+    replies = {r['completion'][0]['content'] for r in rows}
+    print(
+        f'{len(rows)} rows, {len(inputs)} different inputs, {len(replies)} different replies, {len(TESTS)} tests'
+    )
 
 
 if __name__ == '__main__':

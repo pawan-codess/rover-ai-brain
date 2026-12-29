@@ -15,7 +15,7 @@ from rover.providers import (
     timed_stream,
 )
 from rover.reminder_dialogue import ReminderDialogue
-from rover.reminders import MOTION_COMMANDS, Companion
+from rover.reminders import MOTION_COMMANDS, Companion, describe_reminder
 from rover.runtime import TEXT_HELP
 from rover.sensitive import sensitive_reply
 from rover.smalltalk import SmallTalk
@@ -346,13 +346,30 @@ class Brain:
         recent = self.history[-keep:] if keep else []
         return [(role, value[:600]) for role, value in recent] + [('user', text)]
 
+    def _context_facts(self, facts):
+        """The user's name and reminders, so the model answers from records, not guesses."""
+        if self.user_id is None:
+            return list(facts)
+        extra = []
+        name = self.memory.recall('name', self.user_id)
+        if name and all(key != 'name' for key, _ in facts):
+            extra.append(('name', name))
+        now = self.config.local_time(self.clock())
+        for due, label, repeat in self.memory.db.execute(
+            'SELECT due,label,repeat FROM reminders WHERE user_id=? ORDER BY due,id LIMIT 6',
+            (self.user_id,),
+        ):
+            when = self.config.local_time(due)
+            extra.append(('reminder', describe_reminder(label, when, now, repeat == 'daily')))
+        return extra + list(facts)
+
     def _prepare_provider(self, facts):
         if isinstance(self.provider, (Gemini, ChatCloud, FallbackProvider)):
             self.provider.prompt = system_prompt(
                 self.name,
                 self.personality,
                 self.config.format_time(self.clock()),
-                [(k, v) for k, v in facts if safe_fact(k, v)],
+                [(k, v) for k, v in self._context_facts(facts) if safe_fact(k, v)],
                 self.memory.recall('_style') or '',
             )
 

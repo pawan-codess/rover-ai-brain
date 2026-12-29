@@ -5,9 +5,12 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
-2026-12-29, branch `local-llm`, not merged. Added a `local` provider for llama-server
-and a fine-tuning kit in `training/`. Local pytest: 192 passed, 10 skipped. Unverified:
-a real model, the Colab notebook, Windows voice with it, Pi speed, and CI.
+2026-12-29, branch `local-llm`, not merged. Version 2 of the local model: a friendly,
+professional persona; the user's name and reminders are passed to the model; training data
+rebuilt (1,996 examples, 53 held-out tests); the notebook trains LFM2.5-1.2B and
+Qwen3-0.6B side by side. Local pytest: 193 passed, 10 skipped. The notebook passed a
+full dry run with tiny stand-in models on CPU. Unverified: the real models on a T4,
+answer quality, and speed on the Pi.
 
 ## Previous change
 

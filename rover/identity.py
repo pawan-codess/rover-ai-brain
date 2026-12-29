@@ -16,7 +16,10 @@ def identity_reply(command, name):
     if command in ('what is your name', "what's your name", 'what’s your name'):
         return f'I’m {name}.'
     if command == 'who made you':
-        return f'I’m {name}, built by the RoboCompanion project team.'
+        return (
+            f'I’m {name}, built by fourth-year computer engineering students at '
+            'Kathmandu Engineering College.'
+        )
     if command in ('who are you', 'what are you'):
         return f'I’m {name}, your desk companion.'
     return None

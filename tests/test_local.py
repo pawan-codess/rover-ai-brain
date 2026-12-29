@@ -49,10 +49,28 @@ def test_only_this_machine_is_allowed():
         LocalLLM('http://example.com:8080', 'rover', 5, Config())
 
 
-def test_prompt_is_stable_across_time_and_keeps_facts():
-    first = local_system_prompt(system_prompt('ROVER', 'friendly', 'now', []))
-    assert first == local_system_prompt(system_prompt('ROVER', 'friendly', 'later', []))
-    assert first == local_system_prompt()
-    assert 'tea' in local_system_prompt(
-        system_prompt('ROVER', 'friendly', 'now', [('likes', 'tea')])
-    )
+def test_prompt_keeps_persona_first_and_user_data_last():
+    def prompt(when, facts):
+        return local_system_prompt(system_prompt('ROVER', 'friendly', when, facts))
+
+    morning = prompt('2026-12-29 08:05:00 +0545', [])
+    evening = prompt('2026-12-29 19:30:00 +0545', [('name', 'Pawan'), ('likes', 'tea')])
+    assert morning.split('Data (')[0] == evening.split('Data (')[0]
+    assert 'Now: Tuesday, 8:05 am' in morning and "User's name: unknown" in morning
+    assert "User's name: Pawan" in evening and 'Saved facts: likes: tea' in evening
+    assert 'Kathmandu Engineering College' in local_system_prompt()
+
+
+def test_brain_sends_name_and_reminders():
+    from rover import Brain, Memory
+    from rover.reminders import describe_reminder
+
+    memory = Memory(':memory:')
+    brain = Brain(memory, FallbackProvider(None), config=Config(), clock=lambda: 1_798_520_000)
+    brain.memory.remember('name', 'Pawan', 'default')
+    brain.respond('remind me to take medicine at 9 pm')
+    facts = dict(brain._context_facts([]))
+    assert facts['name'] == 'Pawan'
+    assert facts['reminder'].startswith('take medicine at 9:00 pm')
+    now = Config().local_time(1_798_520_000)
+    assert 'was due' in describe_reminder('call dad', now, now)

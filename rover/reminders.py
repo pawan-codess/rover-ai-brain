@@ -17,6 +17,24 @@ MOTION_COMMANDS = {
 }
 
 
+def describe_reminder(label, when, now, daily=False):
+    """Plain wording for one reminder, as the local model sees it."""
+    days = (when.date() - now.date()).days
+    if days == 0:
+        day = 'today'
+    elif days == 1:
+        day = 'tomorrow'
+    elif days == -1:
+        day = 'yesterday'
+    elif 1 < days < 7:
+        day = f'on {when:%A}'
+    else:
+        day = f'on {when:%B} {when.day}'
+    at = f'{spoken_time(when.replace(second=0))} {day}'
+    text = f'{label}, was due at {at}' if when <= now else f'{label} at {at}'
+    return text + (', daily' if daily else '')
+
+
 class Companion:
     def __init__(self, memory, controller: Controller | None = None, clock=time.time, config=None):
         self.memory = memory
