@@ -34,7 +34,7 @@ def _parser():
     ):
         mode.add_argument(f'--{flag}', action='store_true', help=help_text)
     parser.add_argument('--online', action='store_true', help='Enable opt-in cloud inference.')
-    parser.add_argument('--cloud', choices=CLOUD_KEYS, help='Primary cloud provider.')
+    parser.add_argument('--cloud', choices=(*CLOUD_KEYS, 'local'), help='Primary model provider.')
     parser.add_argument('--backup-cloud', choices=CLOUD_KEYS, help='Backup cloud provider.')
     parser.add_argument('--groq-model', help='Override ROVER_GROQ_MODEL for this invocation.')
     parser.add_argument('--gemini-model', help='Override ROVER_MODEL for this invocation.')
@@ -99,12 +99,15 @@ def _cloud_environment(parser, args):
             env[key] = value
     env.setdefault('ROVER_MODEL', 'gemini-3.1-flash-lite')
     primary, backup = cloud_services(env)
-    if primary not in CLOUD_KEYS or (backup and backup not in CLOUD_KEYS):
-        parser.error('Cloud providers must be gemini or groq.')
+    known = (*CLOUD_KEYS, 'local')
+    if primary not in known or (backup and backup not in known):
+        parser.error('Providers must be gemini, groq or local.')
     if primary == backup:
         parser.error('Choose a different secondary cloud provider.')
     services = [primary, backup] if backup else [primary]
     for service in services:
+        if service == 'local':
+            continue
         variable = CLOUD_KEYS[service]
         if env.get(variable, '').strip():
             continue

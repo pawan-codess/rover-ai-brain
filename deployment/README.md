@@ -10,12 +10,12 @@ repository root:
 sudo apt-get install python3-venv libportaudio2 espeak
 python3 install.py
 ./rover-voice.sh --setup --test-jarvis
-.venv/bin/python -m pip install -r requirements-groq.txt
 ./rover-voice.sh --inspect
-./rover-voice.sh --online --cloud groq --backup-cloud gemini --groq-model openai/gpt-oss-120b --test-jarvis --verbose --wake-beep --followup-seconds 12
+./rover-voice.sh --online --cloud local --test-jarvis --verbose --wake-beep --followup-seconds 12
 ```
 
-Enter cloud keys privately. Omit `--online` for offline use. Use `--voice-help`
+Start `llama-server` first ([local model](../training/README.md)). No key is
+needed. Omit `--online` for rule-based replies only. Use `--voice-help`
 for device/model options. Assets live in `~/.local/share/ROVER/models`. Keep
 models, keys, WAVs and databases private. Leave desktop Silero off the Pi.
 Install `requirements-vosk.txt` separately for `voice_cli.py --vosk-model DIR`.
@@ -34,7 +34,6 @@ sudo chown -R rover:rover /opt/rover
 cd /opt/rover
 sudo -u rover -H python3 install.py
 sudo -u rover -H .venv/bin/python -m tools.voice_launcher --setup --test-jarvis
-sudo -u rover -H .venv/bin/python -m pip install -r requirements-groq.txt
 sudo test -f /etc/rover.env || sudo install -o root -g root -m 600 /dev/null /etc/rover.env
 sudo chown root:root /etc/rover.env
 sudo chmod 600 /etc/rover.env
@@ -45,9 +44,9 @@ sudo systemctl enable --now rover.service
 sudo journalctl -u rover.service -f
 ```
 
-In `/etc/rover.env`, use `NAME=value` lines for `ROVER_CLOUD_PROVIDER`,
-`ROVER_CLOUD_SECONDARY` and their keys and model settings. Keep keys private.
-Leave keys out for offline replies. Install the accepted wake model in the
+In `/etc/rover.env`, set `ROVER_CLOUD_PROVIDER=local`. `llama-server` must run
+separately; the unit does not start it. For optional Groq or Gemini, install
+`requirements-groq.txt` and add their settings and keys privately. Install the accepted wake model in the
 service user's model directory first. For explicit Jarvis testing only, set
 `ROVER_WAKE_MODEL=hey_jarvis` in the service environment. Restart with
 `sudo systemctl restart rover.service` after changes. The unit keeps the
