@@ -2,7 +2,7 @@
 
 Decision (2026-12-29): use **LFM2.5-1.2B**, fine-tuned, file `rover-lfm2.5-1.2b-q4.gguf`.
 Fallback: `rover-qwen3-0.6b-q4.gguf` (same data, already trained). Not yet measured on the
-Raspberry Pi 4; that test decides whether the fallback is needed.
+Raspberry Pi 4; that test decides whether the fallback is needed. Full write-up: `MODEL_REPORT.md`.
 
 ## Version 2 (selected)
 
