@@ -6,7 +6,7 @@ import pathlib
 import sys
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parents[1]))
-from rover.providers import local_system_prompt  # noqa: E402
+from rover.providers import local_system_prompt, system_prompt  # noqa: E402
 
 # (ways of saying it, reply). "|" separates phrasings.
 DATA = """
@@ -170,29 +170,163 @@ keep me company tonight|I need to stretch|my assignment is due soon|the program 
 what is a motor|can you make coffee"""
 
 
+# Saved facts, in the same form the robot sends them: (key, values, asks, replies)
+FACTS = [
+    (
+        'name',
+        'Aarav Sita Bibek Anisha Rohan Priya',
+        'what is my name|do you remember my name|who am I',
+        "You're {v}.|You told me your name is {v}.|{v}, of course.",
+    ),
+    (
+        'name',
+        'Aarav Sita Bibek Anisha Rohan Priya',
+        'good morning to me|say hello to me|greet me',
+        'Hello, {v}!|Hey {v}, good to hear you.|Namaste, {v}!',
+    ),
+    (
+        'likes',
+        'tea momo cricket football music sketching',
+        'what do I like|what do you know I enjoy',
+        'You told me you like {v}.|You like {v}, last I heard.',
+    ),
+    (
+        'likes',
+        'tea momo cricket football music sketching',
+        'I need a little treat|suggest something for my break',
+        'You like {v}. A bit of that might be nice.|How about some time for {v}?',
+    ),
+    (
+        'favourite subject',
+        'maths physics networking databases history english',
+        'what is my favourite subject|which subject do I love',
+        "It's {v}.|You said it's {v}.",
+    ),
+    (
+        'favourite subject',
+        'maths physics networking databases history english',
+        'help me choose what to study first',
+        'Warm up with {v}, then do the harder one.|Start with {v} since you enjoy it.',
+    ),
+    (
+        'goal',
+        'graduating running learning-guitar saving-money reading-more cooking',
+        'what is my goal|what am I working towards',
+        'Your goal is {v}.|You told me it is {v}.',
+    ),
+    (
+        'goal',
+        'graduating running learning-guitar saving-money reading-more cooking',
+        'motivate me|I feel like giving up',
+        'Remember {v}. One small step today counts.|You wanted {v}. Keep going, gently.',
+    ),
+]
+# Things ROVER cannot know or do: (ask template, things, replies)
+UNKNOWN = [
+    (
+        'what is the price of {x}',
+        'rice petrol milk tomatoes silver a laptop a bus ticket onions',
+        "I don't have live prices.|I can't check current prices. A shop or site will know.",
+    ),
+    (
+        'where did I put my {x}',
+        'keys charger notebook wallet glasses earphones pen umbrella',
+        "I don't know where it is. Check where you last used it.|I didn't see. Retrace your last few steps.",
+    ),
+    (
+        'when is the {x}',
+        'next bus match concert meeting holiday class movie flight',
+        "I don't have that schedule. Please check the official source.|I don't know the timing. If you find it, I can remind you.",
+    ),
+    (
+        'can you open {x}',
+        'YouTube Facebook the browser my email the camera Instagram WhatsApp the calculator',
+        "I can't open apps.|That's not something I can do. Your phone or computer can.",
+    ),
+    (
+        'can you bring me {x}',
+        'water coffee a snack my bag a pen my phone a book a blanket',
+        "I can't carry things, sadly.|No hands here. A short walk will do you good.",
+    ),
+    (
+        'do you know {x}',
+        'Ramesh my_teacher my_neighbour Sunita my_cousin my_boss Kiran my_landlord',
+        "I don't know them. Tell me about them.|Not that I know of. Who are they to you?",
+    ),
+]
+# Short conversations: user / rover / user / rover
+TALKS = """
+I'm stressed / What's the biggest thing on your mind? / my assignment / Split it in three parts and do only the first now.
+I had a bad day / Sorry. What happened? / I argued with my friend / That hurts. Once you're both calm, a short message can help.
+I'm bored / Want a riddle or a joke? / a joke / Why did the computer get cold? It left its Windows open.
+give me a riddle / What has hands but can't clap? / a clock / Yes, a clock!
+give me a riddle / What has keys but can't open locks? / I give up / A keyboard.
+I have an exam / Which subject? / networking / Revise the main diagrams first, then past questions.
+help me study / What are you studying? / databases / Try explaining one query or diagram aloud without notes.
+I can't sleep / Is something on your mind? / yes, tomorrow / Write it down with one first step, then leave it for morning.
+I'm hungry / Quick snack or a proper meal? / a snack / Fruit or a handful of peanuts would do.
+I finished my project / That's big! How do you feel? / relieved / You earned that. Rest a bit.
+my code is broken / What does the error say? / I don't understand it / Read the last line and note the file and line number.
+I'm thinking of giving up / Giving up on what? / my project / Stuck is different from failed. What's the smallest part that's stuck?
+tell me a fact / Octopuses have three hearts. / another one / Honey can last a very long time without spoiling.
+tell me a joke / Why was the math book sad? It had too many problems. / not funny / Tough crowd. I'll work on it.
+namaste / Namaste! Kasto cha? / thik cha / Ramro! Aaja ko plan ke cha?
+k cha / Thik cha! Timro ni? / ali tired / Ekchin aaram gara. Pani pani piu.
+bhok lagyo / Ke khana man cha? / momo / Mitho choice! Enjoy it.
+I want to talk / I'm listening. What's up? / nothing much / That's fine. We can just sit for a bit.
+how are you / Doing fine. You? / not great / Sorry to hear that. Want to tell me why?
+I did it / Nice! What did you do? / passed my viva / Congratulations! That's a big one.
+"""
+
+
+def row(turns, facts=()):
+    system = local_system_prompt(system_prompt('ROVER', 'friendly', 'now', list(facts)))
+    messages = [{'role': 'system', 'content': system}]
+    for i, text in enumerate(turns):
+        messages.append({'role': 'assistant' if i % 2 else 'user', 'content': text})
+    return {'messages': messages}
+
+
 def main():
     here = pathlib.Path(__file__).parent
-    system = local_system_prompt()
-    rows = []
+    intents = {}
     for line in DATA.strip().splitlines():
         asks, reply = line.split(' => ')
-        for ask in asks.split('|'):
-            for text in (ask, ask[0].upper() + ask[1:] + ('?' if _question(ask) else '.')):
-                roles = (('system', system), ('user', text), ('assistant', reply))
-                rows.append({'messages': [{'role': r, 'content': c} for r, c in roles]})
+        intents[asks.split('|')[0]] = (asks.split('|'), [reply])
+    for line in (here / 'extra.txt').read_text().splitlines():
+        if line and not line.startswith('#'):
+            first, replies = line.split(' => ')
+            intents[first][1].extend(replies.split(' | '))
+    rows = []
+    for asks, replies in intents.values():
+        for i in range(max(len(asks), len(replies))):
+            rows.append(row((asks[i % len(asks)], replies[i % len(replies)])))
+    for line in (here / 'topics.txt').read_text().splitlines():
+        if line and not line.startswith('#'):
+            asks, replies = (part.split(' | ') for part in line.split(' => '))
+            for i in range(max(len(asks), len(replies))):
+                rows.append(row((asks[i % len(asks)], replies[i % len(replies)])))
+    for key, values, asks, replies in FACTS:
+        replies = replies.split('|')
+        for n, value in enumerate(values.split()):
+            value = value.replace('-', ' ')
+            for i, ask in enumerate(asks.split('|')):
+                reply = replies[(n + i) % len(replies)].format(v=value)
+                rows.append(row((ask, reply), [(key, value)]))
+    for ask, things, replies in UNKNOWN:
+        replies = replies.split('|')
+        for n, thing in enumerate(things.split()):
+            text = ask.format(x=thing.replace('_', ' '))
+            rows.extend(row((text, reply)) for reply in replies)
+    rows.extend(row(line.split(' / ')) for line in TALKS.strip().splitlines())
     (here / 'rover.jsonl').write_text(''.join(json.dumps(r) + '\n' for r in rows))
     tests = TEST.replace('\n', '|').split('|')
     (here / 'test_prompts.txt').write_text('\n'.join(tests) + '\n')
-    seen = {r['messages'][1]['content'].lower().rstrip('.?') for r in rows}
+    seen = {m['content'].lower() for r in rows for m in r['messages'] if m['role'] == 'user'}
     assert not seen & {t.lower() for t in tests}, 'a test prompt is also in the training data'
-    print(
-        len(rows), 'training rows,', len(DATA.strip().splitlines()), 'replies,', len(tests), 'tests'
-    )
-
-
-def _question(text):
-    words = ('how', 'what', 'who', 'are', 'can', 'do', 'why', 'where', 'is', 'will', 'am', 'which')
-    return text.split()[0].split("'")[0] in words
+    asks = {tuple(m['content'] for m in r['messages'][:-1]) for r in rows}
+    answers = {r['messages'][-1]['content'] for r in rows}
+    print(len(rows), 'rows,', len(asks), 'different inputs,', len(answers), 'different replies')
 
 
 if __name__ == '__main__':
