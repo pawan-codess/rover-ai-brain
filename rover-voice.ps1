@@ -8,7 +8,7 @@ param(
     [string]$GroqModel,
     [string]$VocabularyFile,
     [switch]$TestJarvis,
-    [ValidateSet('gemini', 'groq')]
+    [ValidateSet('gemini', 'groq', 'local')]
     [string]$Cloud,
     [ValidateSet('gemini', 'groq')]
     [string]$BackupCloud,

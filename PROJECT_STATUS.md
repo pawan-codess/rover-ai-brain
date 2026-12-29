@@ -5,6 +5,12 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
+2026-12-29, branch `local-llm`, not merged. Added a `local` provider for llama-server
+and a fine-tuning kit in `training/`. Local pytest: 192 passed, 10 skipped. Unverified:
+a real model, the Colab notebook, Windows voice with it, Pi speed, and CI.
+
+## Previous change
+
 2026-12-20. Chose Raspberry Pi OS Lite (64-bit), current release, shared by all
 modules. Its Python 3.13 could not install the wake package (`tflite-runtime`
 has no 3.12+ wheel; ROVER uses ONNX only), so openWakeWord now installs without

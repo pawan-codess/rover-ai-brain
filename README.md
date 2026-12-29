@@ -4,19 +4,28 @@ Rover is the AI brain for a shared Raspberry Pi 4. See [project status](PROJECT_
 
 ## Start Rover on Windows
 
-From the configured repository in PowerShell:
+Rover's LLM runs on the same machine. Start it first (see [local model](training/README.md);
+before training, `-hf ggml-org/Qwen3-0.6B-GGUF` runs the untuned model):
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud groq -BackupCloud gemini -GroqModel openai/gpt-oss-120b -TestJarvis -VerboseAudio -WakeBeep -FollowupSeconds 12
+llama-server -m rover-q4.gguf -c 2048 --reasoning-budget 0 --port 8080
 ```
 
-Enter keys privately. Use explicit **Hey Jarvis** testing until Hey Rover
+Then, from the configured repository in a second PowerShell window:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File .\rover-voice.ps1 -Online -Cloud local -TestJarvis -VerboseAudio -WakeBeep -FollowupSeconds 12
+```
+
+`-Online` turns the model on; with `local` it needs no key or internet. Groq and
+Gemini remain optional. Use explicit **Hey Jarvis** testing until Hey Rover
 is validated. Stop with Ctrl+C. See [setup](docs/TESTING.md).
 
 ## Privacy
 
-Rover processes microphone audio locally and sends no audio to Groq or Gemini.
-Cloud requests carry the current text (the transcript in voice mode), recent
+Rover processes microphone audio locally. With the local model, text stays on
+this machine too. If you choose Groq or Gemini (also as backup), no audio is sent,
+but requests carry the current text (the transcript in voice mode), recent
 conversation text, relevant saved facts, the robot’s style settings, and local
 date and time. The local database is unencrypted. Ask “what do you store about
 me”, “export my data”, or “delete everything”. Export creates a local JSON copy.
