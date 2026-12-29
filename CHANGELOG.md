@@ -1,5 +1,7 @@
 # Release notes
 
+- The LLM is now local: a `local` llama-server provider and a Qwen3-0.6B
+  fine-tuning kit. Groq and Gemini are optional.
 - PRs #5–10 shipped Windows voice, Ryan Piper, Whisper, streamed playback,
   bounded cloud failover, Groq SDK, reminders, fact confirmation and wake tools.
   The earlier Windows user voice test succeeded.

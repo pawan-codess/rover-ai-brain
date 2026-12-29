@@ -2,7 +2,7 @@
 ## Project
 ROVER (RoboCompanion) is a low-cost tabletop companion robot on a Raspberry Pi 4 (4 GB) shared with vision, OLED display, sensors and motor control. This repo is Member 3 only, the "AI brain": wake word, speech-to-text, LLM conversation, text-to-speech, memory, reminders and command execution. Other members own vision/face tracking, motors/sensors, display and hardware; they connect through rover/interfaces.py (events in, allowlisted action requests out).
 ## Fixed decisions (do not revisit)
-- Cloud-only LLM: Groq (openai/gpt-oss-120b or -20b) and Gemini (Flash-Lite), in either order, then offline rules. There is NO local LLM.
+- LLM: a fine-tuned Qwen3-0.6B served by llama-server on the same machine (provider `local`). Groq and Gemini remain optional, then offline rules.
 - Speech recognition (faster-whisper tiny.en) and voice (Piper, male Ryan voice) run locally. Target wake phrase is "Hey Rover" (needs real recordings; "Hey Jarvis" is testing only, never a silent fallback).
 - Safety: LLM output is never executed. Motion happens only through exact allowlisted phrases to an independent controller.
 - The core stays standard-library only; heavy dependencies are optional and lazy-loaded. Time is Nepal UTC+05:45.
