@@ -20,7 +20,7 @@ def test_history_restart_isolation_and_clear(tmp_path):
         assert [text for role, text in brain.history if role == 'user'] == ['time', 'recall color']
         assert memory.db.execute('SELECT count(*) FROM conversation').fetchone() == (6,)
         displayed = brain.respond('Show history.')
-        assert '1970-01-01 06:01:40 +0545 You: time' in displayed
+        assert '6:01 am, you: time' in displayed
         assert 'hello' not in displayed
         assert brain.respond('Forget our conversation.') == 'Conversation history cleared.'
         assert memory.recall('color') == 'blue'

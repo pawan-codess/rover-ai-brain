@@ -1,4 +1,5 @@
 import struct
+from types import SimpleNamespace
 
 import pytest
 
@@ -268,3 +269,29 @@ def test_mock_empty_transcript_gets_one_retry_without_another_wake():
         p.feed(frame)
     assert p.state == State.IDLE
     assert p.followup_until is None
+
+
+@pytest.mark.parametrize('followup', [False, True])
+def test_soft_speech_start_keeps_400_ms_before_detection(followup):
+    from rover.audio.pipeline import PRE_ROLL_FRAMES
+    from rover.audio.wake import WAKE_FRAME_BYTES
+
+    quiet, loud = b'\0' * WAKE_FRAME_BYTES, b'\1' * WAKE_FRAME_BYTES
+    heard = []
+    pipeline = VoicePipeline(
+        Brain(),
+        SimpleNamespace(transcribe=lambda pcm: heard.append(len(pcm)) or 'hello'),
+        SimpleNamespace(speak=lambda _: None),
+        lambda frame: frame == loud,
+        vad=lambda frame: frame == loud,
+        silence_frames=1,
+        onset_frames=40,
+        followup_seconds=8 if followup else 0,
+    )
+    pipeline.set_state(State.LISTENING)
+    if followup:
+        pipeline.followup_until = pipeline.clock() + 8
+    for frame in [quiet] * 10 + [loud, quiet]:
+        pipeline.feed(frame)
+    assert PRE_ROLL_FRAMES == 5
+    assert heard == [(PRE_ROLL_FRAMES + 2) * WAKE_FRAME_BYTES]  # pre-roll, speech, pause

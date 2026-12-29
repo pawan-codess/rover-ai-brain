@@ -1,7 +1,7 @@
 import io
 
 from rover import Brain, Memory
-from rover.providers import speak_stream
+from rover.streaming import speak_stream
 
 
 def test_mock_stream_speaks_before_reading_rest():
@@ -63,7 +63,7 @@ def test_mock_gemini_failure_before_audio_reports_offline_fallback(monkeypatch):
 def test_mock_network_reads_while_playback_is_still_active():
     from threading import Event, get_ident
 
-    from rover.providers import timed_stream
+    from rover.streaming import timed_stream
 
     playing = Event()
     second_read = Event()
@@ -131,7 +131,7 @@ def test_mock_stream_worker_closes_iterator_after_playback_error():
 
     import pytest
 
-    from rover.providers import StreamPlaybackError, timed_stream
+    from rover.streaming import StreamPlaybackError, timed_stream
 
     released = Event()
     closed = Event()

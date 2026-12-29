@@ -11,6 +11,9 @@
   robot identity.
 - Pi OS: Raspberry Pi OS Lite 64-bit with Python 3.13; wake package installs
   without its unused TFLite dependency.
+- December 2026: phrase and reminder fixes, clearer offline replies, fuller cloud
+  context, tolerant offline wording, speech-friendly reminders, longer speech
+  pre-roll and a PowerShell Hey Rover guide.
 
 Earlier Linux x86-64 optimization (`8863d24` to `7e4714a`) reduced energy VAD
 from 82.95 to 4.85 µs/frame, offline replies from 1111 to 82.64 µs, and

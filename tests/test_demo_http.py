@@ -37,7 +37,7 @@ def test_demo_http():
         assert send('Remember my name is Alex') == "Got it. I'll remember that."
         assert send('What is my name?') == 'Alex'
         assert 'not connected' in send('Look left')
-        assert 'remind you to study at' in send('Remind me in 1 minute to study')
+        assert 'remind you to study in 1 minute' in send('Remind me in 1 minute to study')
         assert 'study' in send('List reminders')
         with pytest.raises(urllib.error.HTTPError) as err:
             send('hello', 'bad')

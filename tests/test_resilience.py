@@ -13,6 +13,7 @@ from rover import Brain, Memory
 from rover.audio.capture import run_microphone
 from rover.audio.pipeline import State, VoicePipeline
 from rover.providers import FallbackProvider, Gemini, configured_provider
+from rover.smalltalk import UNREACHABLE_REPLY
 
 LOUD = bytes([100]) * 2560
 QUIET = bytes(2560)
@@ -103,11 +104,7 @@ def test_mock_cloud_failure_matrix(monkeypatch, failure):
         text = [QUESTION]
         pipeline, speaker, _ = voice(memory, text, provider)
         turn(pipeline)
-        expected = (
-            'I can help with that.'
-            if failure == 'interrupted'
-            else ('I couldn’t get an answer to that right now.')
-        )
+        expected = 'I can help with that.' if failure == 'interrupted' else UNREACHABLE_REPLY
         assert speaker.spoken == [expected]
         assert pipeline.brain.last_response_backend == (
             'gemini' if failure == 'interrupted' else 'offline rules'
@@ -248,7 +245,7 @@ def test_simulated_1000_turn_soak(tmp_path):
             f'after checkpoint ({disk_hot - disk_before} bytes before checkpoint)'
         )
         assert len(memory.conversation('default', 1000)) == 200
-        assert len(pipeline.brain.history) == 12
+        assert len(pipeline.brain.history) == 2 * pipeline.brain.config.history_turns
         assert current - before < 512_000
         assert disk_after - disk_before < 128_000
     finally:
@@ -280,10 +277,7 @@ def test_mock_immediate_turn_stays_offline_until_both_providers_leave_cooldown(m
         turn(pipeline)
         turn(pipeline)
         assert calls == ['primary', 'backup']
-        assert speaker.spoken == [
-            'I couldn’t get an answer to that right now.',
-            'I’m stuck on that one.',
-        ]
+        assert speaker.spoken == [UNREACHABLE_REPLY, UNREACHABLE_REPLY]
         clock[0] = 30
         turn(pipeline)
         assert calls == ['primary', 'backup', 'primary']

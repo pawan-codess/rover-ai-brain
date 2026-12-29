@@ -9,7 +9,9 @@ from typing import Protocol
 from rover.audio.vad import AdaptiveEnergyVAD
 from rover.audio.wake import WAKE_FRAME_BYTES
 from rover.interfaces import Event, GestureDetected, TouchDetected, UserRecognized
-from rover.text_normalize import normalize_command
+from rover.text_normalize import normalize_command, spoken_text
+
+PRE_ROLL_FRAMES = 5
 
 
 class State(str, Enum):
@@ -219,13 +221,13 @@ class VoicePipeline:
             self.quiet = 0
         else:
             self.quiet += 1
+        # Keep 400 ms before detected speech: soft starts such as "Wh-" in "What"
+        # are quieter than the detector's threshold and would otherwise be cut.
+        if not self.heard and (self.followup_until is not None or self.trim_silence):
+            del self.frames[:-PRE_ROLL_FRAMES]
         if self.followup_until is not None and not self.heard:
-            if len(self.frames) > 2:
-                self.frames.pop(0)
             return None
         limit = self.silence_frames if self.heard else self.onset_frames
-        if not self.heard and self.trim_silence and len(self.frames) > 3:
-            self.frames.pop(0)
         if self.quiet < limit and len(self.frames) < self.max_frames:
             return None
         return self._finish_turn()
@@ -327,6 +329,9 @@ class VoicePipeline:
         def speak_chunk(chunk):
             nonlocal spoke
             self.emit('rover', chunk)
+            chunk = spoken_text(chunk)
+            if not chunk:
+                return
             self.set_state(State.SPEAKING)
             speak_started = self.clock()
             if not spoke:

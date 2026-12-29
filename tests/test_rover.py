@@ -29,14 +29,14 @@ def test_offline_and_hardware():
 def test_provider_and_history():
     class Provider:
         def reply(self, history):
-            assert len(history) <= 12
+            assert len(history) < 2 * brain.config.history_turns
             return 'Hello!'
 
     mem = Memory(':memory:')
     brain = Brain(mem, Provider())
-    for _ in range(20):
+    for _ in range(30):
         assert brain.respond('hi') == 'Hello!'
-    assert len(brain.history) == 12
+    assert len(brain.history) == 2 * brain.config.history_turns == 20
     mem.close()
 
 

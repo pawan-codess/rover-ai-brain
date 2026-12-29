@@ -1,6 +1,7 @@
 import pytest
 
 from rover import Brain, Memory
+from rover.smalltalk import UNREACHABLE_REPLY
 from rover.timeparse import NUMBERS, parse_time
 
 
@@ -39,7 +40,7 @@ def test_ambiguous_hour_requires_reply(brain, request_text, answer, expected):
 def test_alarm_and_reminder_word_followup(brain):
     assert '8:00 pm' in brain.respond('Set an alarm for 8 pm.')
     assert brain.respond('Remind me to stretch.') == 'When should I remind you?'
-    assert '5:55 am' in brain.respond('Make it ten minutes.')
+    assert 'in 10 minutes' in brain.respond('Make it ten minutes.')
 
 
 @pytest.mark.parametrize('preset', ['friendly', 'concise', 'playful'])
@@ -86,7 +87,7 @@ def test_cloud_unavailable_answers_basic_identity_without_stock_prefix(brain):
 
     brain.provider = FallbackProvider(MockUnavailable())
     assert brain.respond('What are you?') == 'I’m ROVER, your desk companion.'
-    assert brain.respond('Who was Einstein?') == 'I couldn’t get an answer to that right now.'
+    assert brain.respond('Who was Einstein?') == UNREACHABLE_REPLY
 
 
 def test_reminder_draft_keeps_label_through_unrecognized_spoken_time(brain):

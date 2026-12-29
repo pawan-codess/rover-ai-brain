@@ -16,9 +16,10 @@ is validated. Stop with Ctrl+C. See [setup](docs/TESTING.md).
 ## Privacy
 
 Rover processes microphone audio locally and sends no audio to Groq or Gemini.
-Cloud requests carry the current text (the transcript in voice mode), recent
-conversation text, relevant saved facts, the robot’s style settings, and local
-date and time. The local database is unencrypted. Ask “what do you store about
+Cloud requests carry the current text (the transcript in voice mode), the last
+ten exchanges, the recognized user’s name and up to 15 saved facts, their next
+five reminders, the robot’s style settings, and local date and time. Guests
+send none of their own data. The local database is unencrypted. Ask “what do you store about
 me”, “export my data”, or “delete everything”. Export creates a local JSON copy.
 Deletion requires “confirm delete everything” and removes the active profile’s
 database records. Exports, backups and provider copies are separate.

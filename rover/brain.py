@@ -6,21 +6,19 @@ from rover.identity import DEFAULT_NAME, identity_reply
 from rover.interfaces import Event, UserRecognized
 from rover.memory_language import memory_intent, normalize_key, relevant_facts, safe_fact
 from rover.privacy import delete_profile, export_profile
-from rover.providers import (
-    PROVIDER_ERRORS,
-    ChatCloud,
-    FallbackProvider,
-    Gemini,
-    system_prompt,
-    timed_stream,
-)
+from rover.providers import PROVIDER_ERRORS, FallbackProvider, system_prompt
 from rover.reminder_dialogue import ReminderDialogue
 from rover.reminders import MOTION_COMMANDS, Companion
 from rover.runtime import TEXT_HELP
 from rover.sensitive import sensitive_reply
-from rover.smalltalk import SmallTalk
+from rover.smalltalk import LOCAL_SMALLTALK, SmallTalk
 from rover.text_normalize import normalize_command, validate_reply
 from rover.timeparse import spoken_time
+
+REMINDER_HINT = (
+    'I didn’t understand that reminder. Try something like: remind me to drink water '
+    'in 15 minutes, or: list reminders.'
+)
 
 
 def _spelled_value(text: str) -> str | None:
@@ -99,7 +97,7 @@ class Brain:
             self.pending_fact = None
             self.reminder_dialogue.reset()
             return safety
-        command = normalize_command(text).lower()
+        command = normalize_command(text, self.name).lower()
         privacy = self._privacy_answer(command, deletion)
         if privacy is not None:
             self.pending_fact = None
@@ -111,8 +109,8 @@ class Brain:
             rows = self.memory.recent_conversation(self.user_id, min(3, self.config.history_turns))
             return (
                 '\n'.join(
-                    f'{self.config.format_time(timestamp)} '
-                    f'{"You" if role == "user" else self.name}: {value[:180]}'
+                    f'{spoken_time(self.config.local_time(timestamp).replace(second=0))}, '
+                    f'{"you" if role == "user" else self.name}: {value[:180]}'
                     for timestamp, role, value in rows
                 )
                 or 'No stored conversation.'
@@ -215,12 +213,10 @@ class Brain:
     def _answer(self, text, speak=None):
         if len(text) > 2000:
             return 'Please shorten your request.'
-        normalized = normalize_command(text)
-        if normalized.lower().startswith('can you remind me '):
-            normalized = normalized[8:]
-        lower = normalized.lower()
         if not text:
             return 'I did not catch that.'
+        normalized = normalize_command(text, self.name)
+        lower = normalized.lower()
         if lower == 'help':
             return TEXT_HELP
         if lower in ('end conversation', 'goodbye', 'bye', 'see you', 'stop moving'):
@@ -229,24 +225,17 @@ class Brain:
                 return 'See you later!'
         if lower in MOTION_COMMANDS:
             return self._companion_answer(normalized, lower)
-        if lower in ('thanks buddy', 'thanks, buddy'):
-            return 'Anytime.'
-        if lower.replace('’', "'") == "i'm going to eat":
-            return 'Enjoy your meal!'
-        if lower in ('thank you', 'thanks', 'good morning'):
-            return self._offline(text, [])
-        if lower in (
-            'are you a robot',
-            'who made you',
-            'what is your name',
-            "what's your name",
-            'what’s your name',
-        ):
-            return identity_reply(lower, self.name)
+        if lower in LOCAL_SMALLTALK:
+            return self._offline(normalized, [])
+        identity = identity_reply(lower, self.name)
+        if identity:
+            return identity
         followup = self.reminder_dialogue.followup(normalized)
         if followup is not None:
             return followup
         memory_answer = self._memory_answer(text, lower, voice=speak is not None)
+        if memory_answer is None and normalized != text:
+            memory_answer = self._memory_answer(normalized, lower, voice=speak is not None)
         if memory_answer is not None:
             return memory_answer
         command = self._companion_answer(normalized, lower)
@@ -291,69 +280,66 @@ class Brain:
             if self.companion.last_reminder_id is not None:
                 self.reminder_dialogue.remember_saved(normalized)
             return command
-        if lower in ('who are you', 'what are you'):
-            return identity_reply(lower, self.name)
-        if lower in ('time', 'what time is it', 'what time is it?'):
+        if lower == 'time':
             when = self.config.local_time(self.clock()).replace(second=0)
             return f'It is {spoken_time(when)}.'
         return None
 
     def _model_answer(self, text, speak):
-        facts = relevant_facts(self.memory.db, text, 10, self.user_id)
-        if facts and not self.provider:
-            return self._describe_facts(facts)
-        if self.provider:
-            history = self._provider_history(text)
-            self._prepare_provider(facts)
-            try:
-                if speak is not None:
-                    streamed = self._stream_reply(history, speak)
-                    if streamed is not None:
-                        return streamed
+        # Offline, saved facts answer questions about them ("What food do I like?").
+        question = text.rstrip().endswith('?') or re.match(
+            r'(?:what|which|who|where|when|how|do you know|tell me)\b', text, re.I
+        )
+        facts = relevant_facts(self.memory.db, text, 10, self.user_id) if question else []
+        if not self.provider:
+            if facts:
+                return self._describe_facts(facts)
+            if re.search(r'^remind me\b|\b(?:reminders?|alarm)\b', text, re.I):
+                return REMINDER_HINT
+            return self._offline(text, [])
+        history = self._provider_history(text)
+        self._prepare_provider(text)
+        try:
+            if speak is not None and isinstance(self.provider, FallbackProvider):
+                answer = self.provider.cloud_reply(history, speak)
+                if answer is None:
+                    raise ValueError('No model response available.')
+            else:
                 answer = validate_reply(self.provider.reply(history))
-                self.last_response_backend = getattr(
-                    self.provider,
-                    'last_backend',
-                    {ChatCloud: 'groq', Gemini: 'gemini'}.get(
-                        type(self.provider), 'custom provider'
-                    ),
-                )
-                return answer
-            except PROVIDER_ERRORS:
-                if self.diagnostics:
-                    self.diagnostics('fallback', 'Using offline replies.')
-                return self._offline(text, facts, unavailable=True)
-        return self._offline(text, facts)
-
-    def _stream_reply(self, history, speak):
-        if isinstance(self.provider, FallbackProvider):
-            answer = self.provider.cloud_reply(history, speak)
-            if answer is None:
-                raise ValueError('No model response available.')
-            self.last_response_backend = self.provider.last_backend
-            return answer
-        if isinstance(self.provider, (ChatCloud, Gemini)):
-            name = 'Groq' if isinstance(self.provider, ChatCloud) else 'Gemini'
-            answer = timed_stream(
-                self.provider.reply_stream(history), speak, name, diagnostics=self.diagnostics
-            )
-            self.last_response_backend = name.lower()
-            return answer
-        return None
+        except PROVIDER_ERRORS:
+            if self.diagnostics:
+                self.diagnostics('fallback', 'Using offline replies.')
+            return self._offline(text, facts, unavailable=True)
+        self.last_response_backend = getattr(self.provider, 'last_backend', 'custom provider')
+        return answer
 
     def _provider_history(self, text):
         keep = 2 * (self.config.history_turns - 1)
         recent = self.history[-keep:] if keep else []
         return [(role, value[:600]) for role, value in recent] + [('user', text)]
 
-    def _prepare_provider(self, facts):
-        if isinstance(self.provider, (Gemini, ChatCloud, FallbackProvider)):
+    def _cloud_facts(self, text, limit=15):
+        """The user's name, facts related to this turn, then recent facts."""
+        if self.user_id is None:
+            return []
+        name = self.memory.recall('name', self.user_id)
+        chosen = dict([('name', name)] if name else [])
+        for key, value in relevant_facts(self.memory.db, text, 5, self.user_id) + (
+            self.memory.facts(self.user_id)
+        ):
+            chosen.setdefault(key, value)
+        return [(k, v) for k, v in chosen.items() if safe_fact(k, v)][:limit]
+
+    def _prepare_provider(self, text):
+        if hasattr(self.provider, 'prompt'):
+            now = self.clock()
             self.provider.prompt = system_prompt(
                 self.name,
                 self.personality,
-                self.config.format_time(self.clock()),
-                [(k, v) for k, v in facts if safe_fact(k, v)],
+                f'{self.config.local_time(now):%A}, {self.config.format_time(now)}',
+                self._cloud_facts(text),
                 self.memory.recall('_style') or '',
+                self.companion.upcoming(),
             )
 
     @property
@@ -378,7 +364,7 @@ class Brain:
             return self._describe_facts(facts)
         name = self.memory.recall('name', self.user_id) if self.user_id else None
         return self.smalltalk.reply(
-            normalize_command(text).lower(),
+            normalize_command(text, self.name).lower(),
             self.personality,
             self.name,
             name,

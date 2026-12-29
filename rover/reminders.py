@@ -53,23 +53,31 @@ class Companion:
                 (reminder.due, reminder.label, 'daily' if reminder.daily else None, self.user_id),
             )
         self.last_reminder_id = cursor.lastrowid
-        when = self.config.local_time(reminder.due)
-        now = self.config.local_time(self.clock())
-        if reminder.daily:
-            schedule = f'every day at {spoken_time(when)}'
-        elif when.date() == now.date():
-            schedule = f'at {spoken_time(when)}'
-        elif (when.date() - now.date()).days == 1:
-            schedule = f'at {spoken_time(when)} tomorrow'
-        else:
-            schedule = f'at {spoken_time(when)} on {when:%B} {when.day}'
+        schedule = self._schedule(reminder.due, reminder.daily, relative=reminder.relative)
         if reminder.label == 'wake up':
             action = 'wake you up'
-        elif reminder.label.startswith('that '):
+        elif reminder.label.startswith(('that ', 'about ')):
             action = f'remind you {reminder.label}'
         else:
             action = f'remind you to {reminder.label}'
         return f'Okay, I’ll {action} {schedule}.'
+
+    def _schedule(self, due, daily, *, relative=False):
+        """When a reminder is due, worded to be spoken: "in 10 minutes", "at 5:00 pm"."""
+        left = due - self.clock()
+        if relative and not daily and 0 < left < 3600:
+            amount, unit = (round(left), 'second') if left < 59.5 else (round(left / 60), 'minute')
+            return f'in {amount} {unit}{"" if amount == 1 else "s"}'
+        when = self.config.local_time(due)
+        clock = spoken_time(when.replace(second=0))
+        days = (when.date() - self.config.local_time(self.clock()).date()).days
+        if daily:
+            return f'every day at {clock}'
+        if days == 0:
+            return f'at {clock}'
+        if days == 1:
+            return f'at {clock} tomorrow'
+        return f'at {clock} on {when:%B} {when.day}'
 
     def command(self, text):
         self.last_reminder_id = None
@@ -90,8 +98,7 @@ class Companion:
             ).fetchall()
             return (
                 '\n'.join(
-                    f'{i}: {label} ({self.config.format_time(due)})'
-                    + (' daily' if repeat == 'daily' else '')
+                    f'{i}: {label}, {self._schedule(due, repeat == "daily")}.'
                     for i, due, label, repeat in rows
                 )
                 or 'No reminders.'
@@ -147,30 +154,48 @@ class Companion:
             )
         return None
 
+    def upcoming(self, limit=5):
+        """The current user's next reminders, for the cloud model's context."""
+        rows = self.memory.db.execute(
+            'SELECT label,due,repeat FROM reminders WHERE user_id=? ORDER BY due,id LIMIT ?',
+            (self.user_id, limit),
+        )
+        return [
+            {'task': label, 'when': self.config.format_time(due), 'daily': repeat == 'daily'}
+            for label, due, repeat in rows
+        ]
+
+    def _deliverable_users(self):
+        # Reminders saved before anyone was recognized ('default') reach whoever is
+        # recognized next. A named user's reminders never reach another named user.
+        # An unknown face (None) hears none, for privacy (owner decision, 2026-12-19).
+        return (self.user_id, 'default') if self.user_id is not None else (None, None)
+
     def due(self):
         return self.memory.db.execute(
-            'SELECT id,label FROM reminders WHERE user_id=? AND due<=? ORDER BY due,id',
-            (self.user_id, self.clock()),
+            'SELECT id,label FROM reminders WHERE user_id IN (?,?) AND due<=? ORDER BY due,id',
+            (*self._deliverable_users(), self.clock()),
         ).fetchall()
 
     def acknowledge(self, reminder_id):
         now = self.clock()
         with self.memory.db:
             row = self.memory.db.execute(
-                'SELECT due,repeat FROM reminders WHERE id=? AND user_id=? AND due<=?',
-                (reminder_id, self.user_id, now),
+                'SELECT due,repeat,user_id FROM reminders WHERE id=? AND user_id IN (?,?) '
+                'AND due<=?',
+                (reminder_id, *self._deliverable_users(), now),
             ).fetchone()
             if row is None:
                 return
-            due, repeat = row
+            due, repeat, owner = row
             if repeat == 'daily':
                 next_due = due + (math.floor((now - due) / 86400) + 1) * 86400
                 self.memory.db.execute(
                     'UPDATE reminders SET due=? WHERE id=? AND user_id=? AND due=?',
-                    (next_due, reminder_id, self.user_id, due),
+                    (next_due, reminder_id, owner, due),
                 )
             else:
                 self.memory.db.execute(
                     'DELETE FROM reminders WHERE id=? AND user_id=? AND due=?',
-                    (reminder_id, self.user_id, due),
+                    (reminder_id, owner, due),
                 )
