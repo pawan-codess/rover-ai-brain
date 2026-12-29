@@ -1,0 +1,3 @@
+# Install with --no-deps after requirements-voice.txt. Its Linux tflite-runtime
+# requirement has no wheel for Python 3.12+ (Raspberry Pi OS ships 3.13).
+openwakeword==0.6.0

@@ -9,6 +9,8 @@
   commands, and immediate cooldown and phrasing regressions.
 - Readiness adds doctor, a systemd unit, held-out wake evaluation and factual
   robot identity.
+- Pi OS: Raspberry Pi OS Lite 64-bit with Python 3.13; wake package installs
+  without its unused TFLite dependency.
 - December 2026: phrase and reminder fixes, clearer offline replies, fuller cloud
   context, tolerant offline wording, speech-friendly reminders, longer speech
   pre-roll and a PowerShell Hey Rover guide.

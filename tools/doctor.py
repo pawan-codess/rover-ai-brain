@@ -19,7 +19,7 @@ from tools.check_backends import check_model_files
 from tools.check_cloud import listed_models
 from tools.voice_launcher import CLOUD_KEYS, DEFAULT_VOICE
 
-VOICE_INSTALL = 'python -m pip install -r requirements-voice.txt'
+VOICE_INSTALL = 'python install.py --voice'
 WHISPER_INSTALL = 'python -m pip install -r requirements-whisper.txt'
 PIPER_INSTALL = 'python -m pip install -r requirements-piper.txt'
 
@@ -185,7 +185,7 @@ def main(argv=None):
     report.check(
         f'Python {sys.version_info.major}.{sys.version_info.minor} supports Rover',
         sys.version_info[:2] >= (3, 11),
-        'Install Python 3.11 and recreate the voice environment with install.py.',
+        'Install Python 3.11 or newer and recreate the voice environment with install.py.',
     )
     try:
         config = Config.from_env()

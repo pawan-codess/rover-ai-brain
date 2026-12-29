@@ -5,16 +5,17 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 ## Latest change
 
-2026-12-19, pull request from `claude/nifty-johnson-e6xuxp`, not merged: nine
-reviewed phrase bugs fixed; plainer offline replies; fuller cloud context (name,
-facts, reminders, weekday, ten exchanges, misheard-speech and no-actions rules);
-tolerant offline wording; spoken reminder times; 400 ms speech pre-roll; no
-markdown read aloud; PowerShell [Hey Rover guide](docs/HEY_ROVER.md).
-Local pytest: 301 passed, 10 skipped, 71% coverage; ruff clean. Snapshot replies
-30, 31, 35, 39, 41, 44, 46 and 56 changed on purpose. 5,732 code lines (5,502
-before), 3,352 test lines, 2,281 Markdown words excluding AGENTS.md. Verified
-main: `10f6750`, Ubuntu and Windows passed. Changes after the owner's first
-voice test are unverified by voice.
+2026-12-29, pull request #23 from `claude/nifty-johnson-e6xuxp`, not merged,
+now includes main `836dd8c` (Pi OS choice, PR #24). It fixes nine reviewed
+phrase bugs and adds plainer offline replies, fuller cloud context (name, facts,
+reminders, weekday, ten exchanges, misheard-speech and no-actions rules),
+tolerant offline wording, spoken reminder times, 400 ms speech pre-roll, no
+markdown read aloud and a PowerShell [Hey Rover guide](docs/HEY_ROVER.md).
+Local pytest: 303 passed, 10 skipped, 73% coverage; ruff clean. Snapshot replies
+30, 31, 35, 39, 41, 44, 46 and 56 changed on purpose. 5,751 code lines (5,610
+on main), 3,376 test lines, 2,381 Markdown words excluding AGENTS.md.
+Main `836dd8c`: Ubuntu and Windows passed. Unverified: changes after the owner's first voice test, and the first
+Hey Rover models (v1, v2 on 58 positive clips) fail calibration badly.
 
 ## Queued work
 
