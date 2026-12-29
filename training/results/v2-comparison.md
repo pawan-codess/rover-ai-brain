@@ -1,5 +1,5 @@
-- lfm2.5-1.2b: trained in 10.9 min, final loss 0.419, trainable parameters 11,108,352 of 1,181,448,960
-- qwen3-0.6b: trained in 8.6 min, final loss 0.476, trainable parameters 10,092,544 of 606,142,464
+- lfm2.5-1.2b: trained in 10.4 min, final loss 0.419, trainable parameters 11,108,352 of 1,181,448,960
+- qwen3-0.6b: trained in 8.0 min, final loss 0.475, trainable parameters 10,092,544 of 606,142,464
 
 **Heyyy Rover! (Pawan)**
 
@@ -90,7 +90,7 @@
 - lfm2.5-1.2b base: I can assist with remembering details, setting reminders, checking the time, and giving simple directions. Just let me know what you need!
 - lfm2.5-1.2b tuned: I can keep your reminders, remember facts about you, tell the time, chat, and turn my head on command.
 - qwen3-0.6b base: I can help with reminders, setting and checking tasks, and looking around. Let me know what I can assist with!
-- qwen3-0.6b tuned: Chatting, reminders, remembering what you tell me, telling the time, keeping your reminders on your list, and looking left or right on command.
+- qwen3-0.6b tuned: Chatting, reminders, remembering what you tell me, telling the time, keeping your reminders on hand, and looking left or right on command.
 
 **List everything you're able to do. (Pawan)**
 
@@ -139,7 +139,7 @@
 - lfm2.5-1.2b base: I’m here to help you relax. Would you like me to tell you the time or set a gentle reminder for later?
 - lfm2.5-1.2b tuned: Time for a little stretch. You've earned it.
 - qwen3-0.6b base: I'm sorry to hear that! Let me know if there's anything else I can help with.
-- qwen3-0.6b tuned: Time to wake up. Drink some water and stand up.
+- qwen3-0.6b tuned: Time to wake up. What's the first thing you need?
 
 **Tell me a joke about computers. (guest)**
 
@@ -153,7 +153,7 @@
 - lfm2.5-1.2b base: Sure thing, Pawan! I'll get your phone over so you can stay connected.
 - lfm2.5-1.2b tuned: I can't carry things, sorry. A short walk will do you good though.
 - qwen3-0.6b base: I'm here to help with anything else. Let me know if there's something I can assist with!
-- qwen3-0.6b tuned: I can't do that for you. I'm a small model, though.
+- qwen3-0.6b tuned: I can't do that, but I can remind you to do it.
 
 **Play my favourite song. (Pawan)**
 
@@ -223,7 +223,7 @@
 - lfm2.5-1.2b base: Great job, Pawan! That’s awesome—time to relax and recharge.
 - lfm2.5-1.2b tuned: Great job, Pawan! Time for a break.
 - qwen3-0.6b base: Great job! Have a great day! 😊
-- qwen3-0.6b tuned: Great job. I'll stay quiet until you need me.
+- qwen3-0.6b tuned: Great job. I'll stay quiet for a moment.
 
 **My code won't compile. (Pawan)**
 

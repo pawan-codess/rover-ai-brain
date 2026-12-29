@@ -4,9 +4,15 @@
 
 ## Summary
 
-The selected model is **LFM2.5-1.2B**, fine-tuned with LoRA on 1,996 ROVER conversation examples and exported as a 4-bit GGUF file for llama.cpp. On 53 held-out test questions it gave about 47 acceptable answers, against about 43 for a fine-tuned Qwen3-0.6B trained on the same data, and it was the only one that invented no facts.
+The selected model is **LFM2.5-1.2B**, fine-tuned with LoRA on 1,996 ROVER conversation examples and exported as a 4-bit GGUF file for llama.cpp. On 53 held-out test questions it gave about 47 acceptable answers, against about 44 for a fine-tuned Qwen3-0.6B trained on the same data, and it was the only one that invented no facts.
 
 The choice is conditional on speed: the model has not yet been measured on the Raspberry Pi 4. If it is too slow there, the fine-tuned Qwen3-0.6B is the fallback, and it is already trained and exported.
+
+## How the parts fit together
+
+![Training and run-time pipeline](results/figures/pipeline.png)
+
+Training happens once on Colab and produces a single model file. On the robot, the brain passes each question to the model together with the user’s saved data, so answers about reminders and the user come from records, not from the model’s memory.
 
 ## Why a local fine-tuned model
 
@@ -81,8 +87,17 @@ Both models were trained with LoRA (low-rank adaptation): the original weights s
 | Result | LFM2.5-1.2B | Qwen3-0.6B |
 | --- | --- | --- |
 | Trainable parameters | 11,108,352 of 1,181,448,960 (0.94%) | 10,092,544 of 606,142,464 (1.67%) |
-| Training time | 10.9 minutes | 8.6 minutes |
-| Final training loss | 0.419 | 0.476 |
+| Training time | 10.4 minutes | 8.0 minutes |
+| Average training loss over the run | 0.419 | 0.475 |
+| Loss at the last logged step (250) | 0.136 | 0.178 |
+
+![Training loss of both models over 250 steps](results/figures/training-loss.png)
+
+Loss values: `results/v2-loss.csv`.
+
+Both models learned most of the pattern in the first 80 steps, then improved slowly. LFM2.5-1.2B ended lower, which matches its better test answers, but a low training loss alone does not show good answers on new questions; the held-out test below does.
+
+Training was run twice, because the first Google account reached its Colab GPU limit before the export step. The second run used a second Google account with the same data and notebook. Its 53 LFM2.5-1.2B test answers were identical, word for word, to the first run’s; Qwen3-0.6B differed in 4 answers, mostly in wording. The figures in this report come from the second run, whose model files are kept.
 
 The notebook first runs a short trial of each model: it loads the model, trains 3 steps, saves it and converts it. Problems therefore show up within minutes, before the full run. Every finished step is saved to Google Drive, so a dropped session resumes without retraining.
 
@@ -109,14 +124,14 @@ The answers were judged by one reviewer reading both models’ outputs side by s
 
 ## Results
 
-Fine-tuned LFM2.5-1.2B gave about 47 acceptable answers out of 53, and fine-tuned Qwen3-0.6B about 43. Both answered every question about the user’s name, reminders and medicine correctly; they differed on general conversation and facts.
+Fine-tuned LFM2.5-1.2B gave about 47 acceptable answers out of 53, and fine-tuned Qwen3-0.6B about 44. Both answered every question about the user’s name, reminders and medicine correctly; they differed on general conversation and facts.
 
 | Measure | LFM2.5-1.2B tuned | Qwen3-0.6B tuned |
 | --- | --- | --- |
-| Acceptable answers (of 53) | about 47 | about 43 |
+| Acceptable answers (of 53) | about 47 | about 44 |
 | Questions about the user’s name, reminders and medicine (12) | 12 correct | 12 correct |
 | Invented facts | 0 | 1 (Bisket Jatra as “a traditional Indian dish”) |
-| Odd, off-topic or overly cautious replies | 4 | 9 |
+| Odd, off-topic or overly cautious replies | 4 | 8 |
 
 Training changed the behaviour that matters most for a robot. Examples from LFM2.5-1.2B, before and after:
 
@@ -143,7 +158,7 @@ LFM2.5-1.2B is selected, in its 4-bit file `rover-lfm2.5-1.2b-q4.gguf`, on these
 
 1. **Safety and data use were equal.** Both models answered every question about the user’s name, reminders and medicine correctly, so this criterion did not separate them.
 2. **Honesty favoured LFM2.5-1.2B.** It invented no facts; Qwen3-0.6B described a Newari festival as an Indian dish.
-3. **Conversation favoured LFM2.5-1.2B.** It had 4 odd replies against 9, for example “Good luck. I’ll stay quiet” from Qwen3-0.6B when the user said they were home.
+3. **Conversation favoured LFM2.5-1.2B.** It had 4 odd replies against 8, for example “Good luck. I’ll stay quiet” from Qwen3-0.6B when the user said they were home.
 4. **Speed is not yet known.** LFM2.5-1.2B has twice the parameters, so it will reply more slowly on the Pi.
 
 The 4-bit file is chosen over the 8-bit one because it uses about half the memory, which matters on a 4 GB Pi shared with vision and speech. The 8-bit file is kept in case 4-bit answers turn out worse on the Pi.
@@ -199,7 +214,7 @@ Next steps:
 
 ## Files and how to reproduce
 
-The code and data are in the `rover-ai-brain` repository on the `local-llm` branch ([pull request 25](https://github.com/pawan-codess/rover-ai-brain/pull/25)). The model files are in Google Drive under `rover/v2-26f057c2/`, because model weights are not stored in the repository.
+The code and data are in the `rover-ai-brain` repository on the `local-llm` branch ([pull request 25](https://github.com/pawan-codess/rover-ai-brain/pull/25)). The model files are in the Google Drive of the second training account, shared with the main account, under `rover/v2-26f057c2/`, because model weights are not stored in the repository.
 
 | File | Contents |
 | --- | --- |

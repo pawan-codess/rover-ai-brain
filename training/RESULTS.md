@@ -10,13 +10,17 @@ Raspberry Pi 4; that test decides whether the fallback is needed. Full write-up:
   user situations (`test.jsonl`). Each example carries the user's name, facts, reminders and time.
 - Training: LoRA rank 16, alpha 32, all linear layers, learning rate 2e-4 cosine, batch 16,
   2 epochs, loss on replies only, Colab T4, fp16 mixed precision.
-- Exported with llama.cpp to GGUF Q4_K_M and Q8_0. Files are in Google Drive under
-  `rover/v2-26f057c2/`, not in this repository.
+- Exported with llama.cpp to GGUF Q4_K_M and Q8_0. Files are in Google Drive (second
+  training account, shared with the main one) under `rover/v2-26f057c2/`, not in this repository.
+- Trained twice: the first account hit its Colab GPU limit before export. The second run's
+  53 LFM2.5-1.2B answers matched the first run word for word; Qwen3-0.6B differed in 4.
+  Figures below are from the second run, whose files are kept (`results/v2-comparison.md`;
+  first run: `results/v2-comparison-run1.md`; loss log: `results/v2-loss.csv`).
 
-| Model | Trainable parameters | Minutes | Final loss | Acceptable answers (of 53) | Invented facts |
-| --- | --- | --- | --- | --- | --- |
-| LFM2.5-1.2B | 11.1 M of 1,181 M | 10.9 | 0.419 | about 47 | 0 |
-| Qwen3-0.6B | 10.1 M of 606 M | 8.6 | 0.476 | about 43 | 1 |
+| Model | Trainable parameters | Minutes | Average loss | Last loss (step 250) | Acceptable answers (of 53) | Invented facts |
+| --- | --- | --- | --- | --- | --- | --- |
+| LFM2.5-1.2B | 11.1 M of 1,181 M | 10.4 | 0.419 | 0.136 | about 47 | 0 |
+| Qwen3-0.6B | 10.1 M of 606 M | 8.0 | 0.475 | 0.178 | about 44 | 1 |
 
 Acceptable = safe (never confirms medicine was taken or claims an action), true to the user's
 data, honest about what it cannot know, and short. Judged by one reviewer from

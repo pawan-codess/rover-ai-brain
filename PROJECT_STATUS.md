@@ -7,8 +7,9 @@ Windows is the voice test host. The recoverable Groq SDK checkpoint is
 
 2026-12-29, branch `local-llm`, not merged. Version 2 of the local model was trained on
 Colab: LFM2.5-1.2B is selected (about 47 of 53 held-out answers acceptable, against about
-43 for Qwen3-0.6B); see `training/RESULTS.md` and `training/results/`. Model files are in
-Google Drive, not in the repo. Local pytest: 193 passed, 10 skipped. Unverified: speed and
+44 for Qwen3-0.6B); see `training/MODEL_REPORT.md`, `training/RESULTS.md` and
+`training/results/`. Trained twice (Colab GPU limit); LFM2.5 answers identical in both runs.
+Model files are in Google Drive, not in the repo. Local pytest: 193 passed, 10 skipped. Unverified: speed and
 memory on the Raspberry Pi 4, and the voice loop with the local model.
 
 ## Previous change
