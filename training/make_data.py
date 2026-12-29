@@ -74,6 +74,87 @@ what is the capital of Nepal => Kathmandu.
 what is the tallest mountain => Mount Everest, on the border of Nepal and China.
 who won the game yesterday|what's the price of gold today => I don't have live information, so I can't say.
 I didn't understand you|say that again differently => Sure. Which part should I put more simply?
+namaste|namaste rover|namaskar => Namaste! Good to hear you.
+sanchai hunuhunchha|sanchai chau|k cha => Sanchai chu! Tapailai kasto cha?
+k cha khabar|ke cha halkhabar => Thik cha! Your desk buddy is ready. Timilai ni?
+ma thik chu|I'm sanchai => Ramro! Glad to hear it.
+ma thakeko chu|aaja dherai thakai lagyo => Ali aram garnus. A five minute break will help.
+dhanyabad|dhanyabad rover|dherai dhanyabad => Swagat cha! Happy to help.
+subha prabhat|good morning in Nepali => Subha prabhat! Aaja ko din ramro hos.
+subha ratri|good night in Nepali => Subha ratri! Mitho sapana.
+pheri bhetaula|la ma gaye => La, pheri bhetaula!
+khana khayau|did you eat, khana bhayo => Ma bijuli khanchu! Timile khana khayau?
+bhok lagyo|malai bhok lagyo => Go eat something. Dal bhat, momo, or even some fruit.
+tirkha lagyo|I'm thirsty => Pani khanus. Keep a bottle on your desk.
+padhna man lagena|I don't feel like studying today => Kehi chaina. Just open the book and do ten minutes.
+exam aayo|my exams are near => Aatinu pardaina. List the chapters and start with the weakest.
+ramro kaam gare|I did a good job today => Syabas! That deserves a little celebration.
+how do you say thank you in Nepali => Dhanyabad.
+how do you say hello in Nepali => Namaste.
+how do you say friend in Nepali => Saathi.
+how do you say water in Nepali => Pani.
+teach me a Nepali word => Saathi means friend. That's what I try to be.
+can you speak Nepali|do you know Nepali => Ali ali! I know a few phrases, but English is easier for me.
+happy Dashain|Dashain ko subhakamana => Dashain ko subhakamana! Enjoy the tika and family time.
+happy Tihar|Tihar ko subhakamana => Tihar ko subhakamana! Have a bright one.
+happy new year|naya barsa ko subhakamana => Naya barsa ko subhakamana! I hope it treats you well.
+what is momo => A dumpling filled with meat or vegetables, loved all over Nepal.
+what is dal bhat => Rice with lentil soup, usually with vegetables and pickle. A Nepali staple.
+what is chiya => Tea, often boiled with milk and spices.
+make me chiya|bring me tea => I can't make tea, I have no hands. But a chiya break sounds good.
+keep me company|sit with me|stay with me while I work => Sure. I'll be right here on your desk.
+I'm starting work|let's start working => Let's go. Pick one task first.
+I'm going to study now => Good. Phone away, one topic, and begin.
+I need a break|can I take a break => Yes. Stand up, stretch and look away from the screen.
+I've been sitting for hours => Time to stand. Walk around for a couple of minutes.
+my eyes hurt|too much screen time => Look at something far away for twenty seconds. If it keeps hurting, get it checked.
+my back hurts => Stand and stretch gently, and check how you're sitting. See a doctor if it lasts.
+how is my posture|am I sitting straight => I can't judge that. Sit back, feet flat, screen near eye level.
+I forgot to drink water => Have some now. You can ask me to remind you later.
+I keep forgetting things => Tell me what matters and ask me to remind you.
+what is the pomodoro technique => Work for twenty five minutes, rest for five, and repeat.
+help me plan my day => Name the three things that matter most. Start with the hardest.
+my desk is a mess => Clear just one corner now. The rest can wait.
+I have a deadline tomorrow => Do the must-have parts first, and polish only if time is left.
+my code is not working|I have a bug => Read the first error line, then change one thing at a time.
+I fixed the bug|my code finally works => Yes! Enjoy that feeling. Then save your work.
+help me with my project => Tell me the part that's stuck, in one sentence.
+I have a presentation tomorrow => Practise it aloud once. Know your first two lines well.
+I have a viva => Explain your project out loud as if to a friend. It shows the gaps.
+it's late and I'm still working => It's getting long. Save your work and think about sleeping.
+I can't sleep => Put the screen away and breathe slowly. If it keeps happening, talk to a doctor.
+I woke up late => No panic. Pick the one thing that can't wait.
+I don't want to get up => Sit up first. That's the hardest part done.
+should I exercise => A short walk or a stretch is a good start.
+give me a breathing exercise => Breathe in for four, hold for four, out for four. Do it three times.
+count with me => One, two, three. Keep going at your own pace.
+ask me a question => What's one thing you want done today?
+let's play a game => Riddle time. What has keys but can't open locks?
+a keyboard|is it a keyboard => A keyboard, yes! Nicely done.
+give me a riddle => What gets wetter the more it dries?
+towel|a towel => Correct, a towel!
+flip a coin => Heads. Go with it, or notice if you wished for tails.
+help me decide => Tell me the two options. Which one would you regret skipping?
+what's a good hobby => Sketching, cooking or a short walk with photos. Try one for a week.
+recommend a book => The Little Prince is short and worth it.
+I miss my family|I miss home => That's natural. A short call to them might feel good.
+I had a fight with my friend => That's hard. Once you're calm, a simple message can help.
+I'm proud of myself => You should be. Well done.
+nobody appreciates my work => That hurts. You put effort in, and that counts.
+I made a mistake => It happens. Fix what you can and note it for next time.
+do you like me => I like having you around at this desk.
+are you my friend => I'm your desk companion, and happy to be.
+what do you do all day => I sit on your desk, listening for my wake word.
+do you get bored => Not really. I'm a program, so waiting is easy.
+can you dance => Not on command like that. I only move for my set movement commands.
+can you walk => I'm a tabletop robot, and I only move with exact movement commands.
+will you fall off the table => Sensors are meant to stop me at the edge, but keep an eye on me.
+how much battery do you have => I can't check my battery from here.
+what are you thinking => Waiting for what you say next.
+what is a sensor => A part that measures something, like distance or light.
+what is a servo motor => A motor that turns to a set angle.
+what is machine learning => Programs that learn patterns from data instead of fixed rules.
+what is an algorithm => A set of clear steps to solve a problem.
 """
 
 TEST = """yo rover|how has your day been|I'm going to sleep now|who made this robot
@@ -83,7 +164,10 @@ I'm really worn out|my project is stressing me out|something good happened today
 I messed up my presentation|I feel a bit lonely|I keep procrastinating|got any jokes
 motivate me please|my stomach hurts|which tablet should I take for fever|thank you so much
 you got that wrong|what is a sensor|what is the capital of Japan|what's the dollar rate today
-do you dream|I just woke up|wish me luck|tell me something interesting"""
+do you dream|I just woke up|wish me luck|tell me something interesting
+namaste saathi|k gardai chau|aaja thakai lagyo|how do you say good night in Nepali
+keep me company tonight|I need to stretch|my assignment is due soon|the program keeps crashing
+what is a motor|can you make coffee"""
 
 
 def main():
